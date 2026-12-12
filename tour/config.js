@@ -163,19 +163,19 @@ export const THEMES = {
     flag:'#1e6fff', marker:'#1e6fff', rock:[0.58, 0.06, 0.5], shadow:'rgba(70,90,130,0.36)'
   },
   sakura: {
-    name:'Sakura Gardens', tag:'SPRING', desc:'Cherry blossom in full bloom. Koi ponds, raked white sand and petals on the breeze.',
-    sky:['#6fa9e0', '#f6e3ea'], fog:'#efe0e6', sun:[0.45, 0.65, 0.4], sunColor:'#fff1ea', sunI:2.2,
-    hemi:['#fbe9f0', '#4d6b3a', 1.12],
-    fairway:'#62ad4a', fairway2:'#6eb955', green:'#6cc657', green2:'#7ad064', fringe:'#5fb14b',
-    rough:'#4f8f3d', deep:'#3f7a33', outer:'#4a7837', sand:'#f3efe4', water:'#2f6e73', waterTop:'#4fa3a0',
+    name:'Sakura Gardens', tag:'SPRING SUNSET', desc:'Cherry blossom at sunset. Koi ponds, raked white sand and petals drifting through the last of the light.',
+    sky:['#3d4f8f', '#ffab86'], fog:'#f2b9a4', sun:[0.55, 0.3, 0.45], sunColor:'#ffb07c', sunI:2.5,
+    hemi:['#ffcfc4', '#4a4a66', 1.05],
+    fairway:'#58a648', fairway2:'#63b052', green:'#5fbf57', green2:'#6cc862', fringe:'#55aa48',
+    rough:'#4f8f3d', deep:'#3f7a33', outer:'#4a7837', sand:'#f3efe4', water:'#3a5a7e', waterTop:'#d98f8a',
     tee:'#64b04c', waste:null,
     fairW:[16, 21], rough1:[12, 17], deepW:[18, 26], amp:3.2, bump:0.4, elev:[-6, 6],
     trees:0.95, treeKinds:['sakura', 'sakura', 'sakura', 'jpine', 'jpine', 'lantern'], waterChance:0.62, bunkerMul:0.95,
     potBunkers:false, wind:[0, 10], creek:0.35,
-    leaves:[[246, 184, 206], [238, 160, 190], [252, 214, 226], [226, 140, 172]],
-    flag:'#e0245e', marker:'#c41e3a', cloud:'#fff6fa', rock:[0.6, 0.05, 0.5],
-    ambient:{ kind:'petal', n:420, colors:['#ffc4d8', '#ffd9e6', '#f7a8c4', '#ffffff'] },
-    burst:'#f6a6c4', peak:{ col:'#5d6694', top:'#8e93b8', snow:true }
+    leaves:[[255, 176, 204], [248, 150, 186], [255, 206, 222], [240, 132, 172]],
+    flag:'#e0245e', marker:'#c41e3a', cloud:'#ffc6b0', shadow:'rgba(80,50,110,0.38)', rock:[0.6, 0.05, 0.5],
+    ambient:{ kind:'petal', n:420, colors:['#ffb8cc', '#ffd2dc', '#f79fb8', '#ffe2cc'] },
+    burst:'#f6a6c4', peak:{ col:'#5a4f80', top:'#b08aac', snow:true, snowCol:'#ffd9cc' }
   },
   ember: {
     name:'Ember Isle', tag:'VOLCANIC', desc:'Lush fairways cut through black lava fields. Black sand, ocean cliffs and a smoking volcano.',

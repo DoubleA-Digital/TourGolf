@@ -245,7 +245,7 @@ function loadHole(i){
   const round = S.seed;
   const prepP = takePrep(holeSeed(i), S.pars[i], S.theme);
   // let the fade land, and the worker finish, before building
-  Promise.all([prepP, new Promise(r => setTimeout(r, 330))]).then(([prep]) => {
+  Promise.all([prepP, new Promise(r => setTimeout(r, 330)), world.modelsReady]).then(([prep]) => {
     if (S.seed !== round || S.phase !== 'loading') return;
     const h = genHole(holeSeed(i), S.pars[i], S.theme);
     h.wind.mph = Math.round(h.wind.mph * S.D.wind);
@@ -2104,7 +2104,7 @@ function buildAttract(){
   const theme = settings.theme;
   const seed = 4242 + Object.keys(THEMES).indexOf(theme) * 101;
   attractFor = theme;
-  return takePrep(seed, 4, theme).then(prep => {
+  return Promise.all([takePrep(seed, 4, theme), world.modelsReady]).then(([prep]) => {
     if (S.phase !== 'menu' || attractFor !== theme) return;
     const h = genHole(seed, 4, theme);
     S.h = h;

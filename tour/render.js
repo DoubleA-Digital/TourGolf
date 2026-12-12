@@ -3,6 +3,7 @@
    ball, tracer, previews and particles. Holds no game rules.
    ============================================================ */
 import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { BALL_R, CUP_R } from './config.js';
 import { paintRegion, detailCanvas, macroCanvas } from './paint.js';
 import { prepareHole, surfacePPY, THEME_GRASS } from './prepare.js';
@@ -125,8 +126,8 @@ const THEME_RIDGES = {
     { salt: 11, r: 5600, h: 1500, base: 200, rough: 1.25, col: '#5f6e86', top: '#7d8aa0', snow: 0.66, haze: 0.35 },
     { salt: 12, r: 4300, h: 700, base: 60, rough: 1, col: '#34503f', top: '#58665e', snow: 0.8, haze: 0.15 } ] },
   sakura: { layers: [
-    { salt: 13, r: 5600, h: 520, base: 80, rough: 0.9, col: '#8d93b8', top: '#aeb1cc', snow: 2, haze: 0.5 },
-    { salt: 14, r: 4300, h: 240, base: 25, rough: 0.7, col: '#46694a', top: '#c48aa8', snow: 2, haze: 0.24 } ] },
+    { salt: 13, r: 5600, h: 520, base: 80, rough: 0.9, col: '#6a5a8a', top: '#a07a9c', snow: 2, haze: 0.5 },
+    { salt: 14, r: 4300, h: 240, base: 25, rough: 0.7, col: '#3e4f4c', top: '#b0708e', snow: 2, haze: 0.26 } ] },
   ember: { layers: [
     { salt: 15, r: 5600, h: 650, base: 80, rough: 1.1, col: '#4a4242', top: '#6c5d58', snow: 2, haze: 0.36 },
     { salt: 16, r: 4300, h: 300, base: 25, rough: 0.9, col: '#2d5532', top: '#4d7a3c', snow: 2, haze: 0.2 } ] },
@@ -146,7 +147,7 @@ function bigPeak(seed, x, z, R, H, o, fogHex, sun){
   pts.push(new THREE.Vector2(R * 0.06, H * 0.95));
   const g = new THREE.LatheGeometry(pts, 64);
   const p = g.attributes.position, fog = new THREE.Color(fogHex), col = new THREE.Color(o.col), top = new THREE.Color(o.top);
-  const snow = new THREE.Color('#f5f7fb'), lava = new THREE.Color('#ff6a1e');
+  const snow = new THREE.Color(o.snowCol || '#f5f7fb'), lava = new THREE.Color('#ff6a1e');
   const ph = Array.from({ length: 4 }, () => rnd() * 6.28);
   const cols = [];
   for (let i = 0; i < p.count; i++){
@@ -317,6 +318,7 @@ export class World {
     this.camera = new THREE.PerspectiveCamera(50, 1, 0.04, 9000);
     this.quality = 'high';
     this.t = 0;
+    this.loadModels();
 
     // lights
     this.hemi = new THREE.HemisphereLight(0xffffff, 0x446633, 1);
@@ -389,6 +391,45 @@ export class World {
     this.others = [];
     this.golfers = [];
     this.resize();
+  }
+
+  /* Modelled cherry trees ("Cherry Blossom Trees" by Jagobo, CC-BY-4.0), thinned in Blender.
+     Each file holds three trees; every tree becomes a list of { geo, mat } parts at unit height. */
+  loadModels(){
+    this.treeModels = {};
+    const loader = new GLTFLoader();
+    const mats = {};
+    const matFor = m => {
+      const fol = /foliage/i.test(m.name);
+      const key = (fol ? 'f' : 'b') + (m.map ? m.map.uuid : '');
+      if (mats[key]) return mats[key];
+      // blossom glows a little, as petals do with low sun behind them
+      const mm = new THREE.MeshLambertMaterial({ map: m.map, side: THREE.DoubleSide, alphaTest: fol ? 0.42 : 0, transparent: false,
+        emissive: fol ? new THREE.Color('#ff8fa8').multiplyScalar(0.32) : new THREE.Color(0), emissiveMap: fol ? m.map : null });
+      if (m.map){ m.map.anisotropy = 4; m.map.userData.shared = true; }
+      mm.userData.shared = true;
+      mm.userData.foliage = fol;
+      return (mats[key] = mm);
+    };
+    const one = (url, name) => new Promise(res => loader.load(url, g => {
+      const trees = [];
+      g.scene.updateMatrixWorld(true);
+      g.scene.traverse(o => {
+        if (!o.isMesh) return;
+        const root = /tree\d/.test(o.name) ? o : o.parent;
+        const idx = +(/tree(\d)/.exec(root.name) || [0, trees.length])[1];
+        const geo = o.geometry.clone().applyMatrix4(o.matrixWorld);
+        (trees[idx] = trees[idx] || []).push({ geo, mat: matFor(o.material) });
+      });
+      for (const parts of trees.filter(Boolean)){
+        let top = 0;
+        for (const p of parts){ p.geo.computeBoundingBox(); top = Math.max(top, p.geo.boundingBox.max.y); }
+        for (const p of parts){ p.geo.scale(1 / top, 1 / top, 1 / top); p.geo.computeBoundingSphere(); p.geo.userData.shared = true; }
+      }
+      this.treeModels[name] = trees.filter(Boolean);
+      res();
+    }, undefined, () => res()));        // no model: the procedural tree stands in
+    this.modelsReady = Promise.all([one('models/sakura.glb', 'sakura'), one('models/sakura_lod.glb', 'sakuraLod')]);
   }
 
   setQuality(q){
@@ -996,6 +1037,14 @@ export class World {
       } else if (t.kind === 'dune'){
         add('dune', G.dune, mats.plain, comp(t.x, t.y - 2, t.z, t.r, t.h, t.r * 0.7, t.rot),
             T.duneHSL ? hsl(T.duneHSL[0] + v * 0.03, T.duneHSL[1], T.duneHSL[2] + v * 0.06) : hsl(0.2 + v * 0.03, 0.3, 0.38 + v * 0.08));
+      } else if (t.kind === 'sakura' && this.treeModels && (detail === 'low' ? this.quality === 'high' && this.treeModels.sakuraLod : this.treeModels.sakura)){
+        // the modelled tree: near trees get the full one unless quality is low, distant ones the light one
+        const set = detail === 'low' || this.quality !== 'high' ? (this.treeModels.sakuraLod || this.treeModels.sakura) : this.treeModels.sakura;
+        const parts = set[Math.floor(v * 997) % set.length];
+        const H = (t.h + t.r * 0.55) * sc;
+        const m = comp(t.x, t.y - 0.1, t.z, H, H, H, t.rot);
+        const bloom = new THREE.Color().setHSL(0.96 + v * 0.03, 0.35, 0.9 + v * 0.1);
+        for (const p of parts) add(p.mat.userData.foliage ? 'bloom' : 'bark', p.geo, p.mat, m, p.mat.userData.foliage ? bloom : null);
       } else if (t.kind === 'sakura'){
         // a dark, spreading trunk under three big clouds of blossom
         const col = hsl(0.94 + v * 0.025, 0.82, 0.72 + v * 0.06), col2 = hsl(0.955 + v * 0.02, 0.78, 0.8);
@@ -1247,7 +1296,7 @@ export class World {
         this.sceneryGroup.add(this.plume);
       } else {
         const pk = T.peak;
-        this.sceneryGroup.add(bigPeak(h.seed + 37, px, pz, 1500, 900, { col: pk.col, top: pk.top, snow: pk.snow, haze: 0.45 }, T.fog, T.sun));
+        this.sceneryGroup.add(bigPeak(h.seed + 37, px, pz, 1500, 900, { col: pk.col, top: pk.top, snow: pk.snow, snowCol: pk.snowCol, haze: 0.45 }, T.fog, T.sun));
       }
     }
   }

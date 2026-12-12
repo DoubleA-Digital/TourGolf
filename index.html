@@ -14,7 +14,8 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js" defer></script>
 <script src="relay-peer.js" defer></script>
 <script type="importmap">
-{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" } }
+{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+               "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/" } }
 </script>
 <style>
 :root{
@@ -745,6 +746,7 @@ table.card td .sc{ display: inline-grid; place-items: center; width: 24px; heigh
     <div><kbd>1 2 3</kbd>Shot type</div><div><kbd>V</kbd>Hole overview</div>
     <div><kbd>R</kbd>Read the green</div><div><kbd>Tab</kbd>Scorecard</div>
   </div>
+  <p style="font-size:11px;opacity:.6;margin:10px 0 0">Cherry trees on Sakura Gardens are based on <a href="https://sketchfab.com/3d-models/cherry-blossom-trees-f69be55d2e4f4f73b568ebb185bd8496" target="_blank" rel="noopener" style="color:inherit">“Cherry Blossom Trees”</a> by Jagobo, licensed CC-BY-4.0.</p>
   <div class="btns"><button class="btn primary" id="helpClose">Got it</button></div>
 </div></div>
 
