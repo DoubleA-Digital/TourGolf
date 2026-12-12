@@ -2098,7 +2098,6 @@ function paintShopBtn(){
 $('bShop').onclick = () => { sfx.ui(); openShop(); };
 $('bTeeOff').onclick = () => { sfx.select(); startRound(); };
 $('bHelp').onclick = () => $('helpOv').classList.remove('hidden');
-$('bBack').onclick = () => { location.href = 'https://doublea-digital.github.io/MiniGolf/'; };
 
 let attractFor = null;
 function buildAttract(){
