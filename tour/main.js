@@ -76,7 +76,7 @@ function paintChip(){
 /* ============================================================
    SETTINGS
    ============================================================ */
-const settings = { theme: 'pines', holes: 9, diff: 'pro', names: [], sound: true, quality: 'high' };
+const settings = { theme: 'pines', holes: 9, diff: 'pro', format: 'stroke', names: [], sound: true, quality: 'high' };
 try{ Object.assign(settings, JSON.parse(localStorage.getItem('tour_settings') || '{}')); }catch(e){}
 if (!THEMES[settings.theme]) settings.theme = 'pines';
 if (!DIFFICULTY[settings.diff]) settings.diff = 'pro';
@@ -90,6 +90,7 @@ const S = {
   phase: 'boot',
   theme: settings.theme, D: DIFFICULTY[settings.diff], diffKey: settings.diff,
   online: false, meIdx: 0,     // online: every client plays its own ball at the same time
+  scramble: false, team: null, // scramble: everyone hits from the team's spot, then the best ball is picked
   pars: [], holeIdx: 0, h: null, seed: 0,
   players: [], cur: 0, order: [],
   mode: 'full', allowed: { full: true, chip: false, putt: false },
@@ -194,6 +195,8 @@ function startRound(opts){
   S.D = DIFFICULTY[S.diffKey];
   S.pars = PARS_18.slice(0, online ? opts.holes : settings.holes);
   S.seed = online ? opts.seed : (Math.random() * 1e9) | 0;
+  S.scramble = !online && settings.format === 'scramble' && roster.length > 1;
+  S.team = null;
   timers.length = 0;
   S.players = roster.map((r, i) => {
     const n = r.name;
@@ -222,6 +225,7 @@ function startRound(opts){
   $('onlineOv').classList.add('hidden');
   $('cardOv').classList.add('hidden');
   $('holeOv').classList.add('hidden');
+  $('pickOv').classList.add('hidden');
   $('menu').classList.add('hidden');
   $('meChip').classList.add('hidden');
   loadHole(0);
@@ -262,8 +266,12 @@ function loadHole(i){
       p.ball = { x: h.tee.x, y: h.tee.y + 0.03, z: h.tee.z };
       if (p.gone){ p.holed = true; p.scores[i] = STROKE_CAP; }
     }
+    if (S.scramble){
+      S.team = { strokes: 0, spot: { ball: { ...S.players[0].ball }, lie: 'tee', under: null } };
+      scrambleRound();
+    }
     // honours: best score on the last hole tees off first
-    if (i > 0 && !S.online){
+    if (i > 0 && !S.online && !S.scramble){
       S.order = S.players.map((_, k) => k).sort((a, b) =>
         (S.players[a].scores[i - 1] - S.players[b].scores[i - 1]) || (a - b));
     }
@@ -285,7 +293,9 @@ function startFlyover(){
   $('iPar').textContent = `PAR ${h.par}`;
   $('iYds').innerHTML = `<b>${h.length}</b> yards · wind ${h.wind.mph} mph`;
   const p = me();
-  $('iWho').innerHTML = S.online
+  $('iWho').innerHTML = S.scramble
+    ? `${S.players.map(q => `<span class="av" style="--pc:${q.color}">${avatarHTML(q)}</span>`).join('')}Team scramble`
+    : S.online
     ? `${S.players.map(q => `<span class="av" style="--pc:${q.color}">${avatarHTML(q)}</span>`).join('')}Everyone tees off together`
     : `<span class="av" style="--pc:${p.color}">${avatarHTML(p)}</span>${esc(p.name)} on the tee`;
   $('intro').classList.add('on');
@@ -329,7 +339,7 @@ function beginTurn(){
   if (S.mode === 'putt') S.puttPace = suggestPace();
   for (const q of S.players){
     q.golfer.group.visible = q === p;
-    q.marker.visible = q !== p && !q.holed;
+    q.marker.visible = q !== p && !q.holed && (!S.scramble || q.hit);
     if (q !== p && !q.remote) q.marker.position.set(q.ball.x, world.visualY(q.ball), q.ball.z);
   }
   placeGolfer();
@@ -599,6 +609,7 @@ function launchShot(sim, kind, info){
   const p = me(), h = S.h;
   p.prev = { ball: { ...p.ball }, lie: p.lie, under: p.under };
   p.strokes++;
+  p.hit = true;
   if (kind === 'putt') p.putts[S.holeIdx]++;
   S.phase = 'flight';
   S.overview = false; S.read = false;
@@ -774,6 +785,11 @@ function holeOut(sh, gimme){
   p.scores[S.holeIdx] = p.strokes;
   p.marker.visible = false;
   const rel = p.strokes - h.par;
+  if (S.scramble) for (const q of S.players) if (q !== p){
+    // one ball in is the team's score
+    q.holed = true; q.scores[S.holeIdx] = p.strokes; q.marker.visible = false;
+    if (rel < 0) q.stats.birdies++;
+  }
   let title = p.strokes === 1 ? 'Hole in one' : (SCORE_NAMES[rel] || (rel > 0 ? `+${rel}` : `${rel}`));
   const good = rel < 0 || p.strokes === 1;
   if (rel < 0) p.stats.birdies++;
@@ -793,10 +809,12 @@ function holeOut(sh, gimme){
 }
 function pickUp(){
   const p = me();
-  p.holed = true;
-  p.scores[S.holeIdx] = STROKE_CAP;
-  p.marker.visible = false;
-  banner('Picked up', `${p.name} · ${STROKE_CAP}`, false);
+  for (const q of S.scramble ? S.players : [p]){
+    q.holed = true;
+    q.scores[S.holeIdx] = STROKE_CAP;
+    q.marker.visible = false;
+  }
+  banner('Picked up', `${S.scramble ? 'Team' : p.name} · ${STROKE_CAP}`, false);
   S.phase = 'result';
   later(nextTurn, 1800);
 }
@@ -804,6 +822,7 @@ function pickUp(){
 function nextTurn(){
   if (S.phase === 'menu') return;
   if (S.online){ onlineNextTurn(); return; }
+  if (S.scramble){ scrambleNextTurn(); return; }
   const left = S.players.filter(p => !p.holed);
   if (!left.length){ endHole(); return; }
   let next;
@@ -821,6 +840,63 @@ function nextTurn(){
     cam.cut = S.shot && S.shot.kind !== 'putt' && hdist(S.shot.from, next.ball) > 25;
     beginTurn();
   }
+}
+
+/* ---------- scramble ---------- */
+// everyone back to the team's spot for the next round of shots
+function scrambleRound(){
+  const T = S.team;
+  for (const q of S.players){
+    q.hit = false; q.holed = false;
+    q.ball = { ...T.spot.ball }; q.lie = T.spot.lie; q.under = T.spot.under;
+    q.strokes = T.strokes; q.prev = null;
+  }
+}
+function scrambleNextTurn(){
+  if (S.players.every(p => p.holed)){ endHole(); return; }
+  const next = S.order.map(i => S.players[i]).find(p => !p.hit);
+  world.setTracer(null);
+  if (!next){ showPick(); return; }
+  const idx = S.players.indexOf(next);
+  S.cur = idx;
+  fade(true);
+  later(() => { cam.cut = true; beginTurn(); fade(false); toast(`${next.name} is up`, `${Math.round(hdist(next.ball, S.h.pin))} yards out`); }, 300);
+}
+// how a ball reads in the pick list
+function ballNote(q){
+  const d = hdist(q.ball, S.h.pin), pen = q.strokes - S.team.strokes - 1;
+  const dist = q.lie === 'green' ? `${Math.round(d * YD_FT)} ft` : `${Math.round(d)} yds`;
+  const lie = { tee: 'Tee', fairway: 'Fairway', fringe: 'Fringe', green: 'Green', rough: 'Rough', deep: 'Deep rough', bunker: 'Bunker', waste: 'Waste' }[q.lie] || q.lie;
+  return { d, pen, text: `${dist} · ${lie}${q.under ? ' · under trees' : ''}${pen > 0 ? ` · +${pen} penalty` : ''}` };
+}
+function showPick(){
+  S.phase = 'pick';
+  hideControls();
+  $('shotCard').classList.remove('on');
+  for (const q of S.players){ q.golfer.group.visible = false; q.marker.visible = true; q.marker.position.set(q.ball.x, world.visualY(q.ball), q.ball.z); }
+  // best first: fewest strokes, then nearest the pin
+  const rows = S.players.map(q => ({ q, n: ballNote(q) })).sort((a, b) => (a.q.strokes - b.q.strokes) || (a.n.d - b.n.d));
+  $('pkSub').textContent = `Hole ${S.holeIdx + 1} · team shot ${S.team.strokes + 1}`;
+  $('pkList').innerHTML = rows.map(({ q, n }, k) => `<button class="hs-row pick ${k === 0 ? 'best' : ''}" data-i="${S.players.indexOf(q)}">
+    <span class="av" style="--pc:${q.color}">${avatarHTML(q)}</span>
+    <div class="n">${esc(q.name)}${k === 0 ? '<span class="you">BEST</span>' : ''}<div class="r">${n.text}</div></div></button>`).join('');
+  $('pkList').querySelectorAll('button').forEach(b => b.onclick = () => pickBall(S.players[+b.dataset.i]));
+  $('pickOv').classList.remove('hidden');
+  refreshHUD();
+}
+function pickBall(q){
+  if (S.phase !== 'pick') return;
+  sfx.select();
+  $('pickOv').classList.add('hidden');
+  S.team.strokes = q.strokes;
+  S.team.spot = { ball: { ...q.ball }, lie: q.lie, under: q.under };
+  scrambleRound();
+  const d = Math.round(hdist(q.ball, S.h.pin));
+  S.phase = 'result';
+  const first = S.players[S.order[0]];
+  S.cur = S.order[0];
+  fade(true);
+  later(() => { cam.cut = true; beginTurn(); fade(false); toast(`Playing ${q.name}'s ball`, `${first.name} is up · ${d} yards out`); }, 300);
 }
 
 function onlineNextTurn(){
@@ -852,11 +928,14 @@ function endHole(){
   hideHUD();
   const h = S.h, i = S.holeIdx;
   $('hoSub').textContent = `Hole ${i + 1} · Par ${h.par} · ${h.length} yds`;
-  const rows = S.players.slice().sort((a, b) => toPar(a) - toPar(b));
+  const rows = S.scramble ? [S.players[0]] : S.players.slice().sort((a, b) => toPar(a) - toPar(b));
   $('hoList').innerHTML = rows.map(p => {
     const s = p.scores[i], rel = s - h.par;
     const name = s === 1 ? 'Ace' : SCORE_NAMES[rel] || (rel > 0 ? `+${rel}` : rel);
     const tp = toPar(p);
+    if (S.scramble) return `<div class="hs-row">${S.players.map(q => `<span class="av" style="--pc:${q.color}">${avatarHTML(q)}</span>`).join('')}
+      <div class="n">Team<div class="r">${name} · scramble</div></div>
+      <div class="st">${s}</div><div class="tp ${tp < 0 ? 'u' : tp > 0 ? 'o' : ''}">${fmtPar(tp)}</div></div>`;
     return `<div class="hs-row"><span class="av" style="--pc:${p.color}">${avatarHTML(p)}</span>
       <div class="n">${esc(p.name)}<div class="r">${name} · ${p.putts[i]} putt${p.putts[i] === 1 ? '' : 's'}</div></div>
       <div class="st">${s}</div><div class="tp ${tp < 0 ? 'u' : tp > 0 ? 'o' : ''}">${fmtPar(tp)}</div></div>`;
@@ -888,7 +967,7 @@ function toPar(p){
 }
 function totalStrokes(p){ return p.scores.reduce((a, b) => a + (b || 0), 0); }
 
-const bestKey = () => `${S.theme}|${S.pars.length}|${S.diffKey}`;
+const bestKey = () => `${S.theme}|${S.pars.length}|${S.diffKey}${S.scramble ? '|scramble' : ''}`;
 function loadBests(){ try{ return JSON.parse(localStorage.getItem('tour_best') || '{}'); }catch(e){ return {}; } }
 function recordBest(){
   const p0 = S.players[S.meIdx];
@@ -916,7 +995,7 @@ function endRound(){
 // on top; alone, it is matching RULES.soloWinToPar, and the margin is strokes under it.
 function scoreRound(){
   const mine = S.players[S.meIdx], tp = toPar(mine);
-  const others = S.players.filter(q => q !== mine);
+  const others = S.scramble ? [] : S.players.filter(q => q !== mine);   // a scramble team plays the course, not each other
   let win, margin;
   if (others.length){ const best = Math.min(...others.map(toPar)); win = tp < best; margin = best - tp; }
   else { win = tp <= RULES.soloWinToPar; margin = RULES.soloWinToPar - tp; }
@@ -1271,7 +1350,7 @@ function refreshHUD(){
   tpEl.textContent = fmtPar(tp);
   tpEl.className = 'topar ' + (tp < 0 ? 'u' : tp > 0 ? 'o' : '');
   let pos = '';
-  if (S.players.length > 1){
+  if (S.players.length > 1 && !S.scramble){
     const rank = S.players.filter(q => toPar(q) < tp).length + 1;
     pos = ` · ${rank}${['st', 'nd', 'rd', 'th'][Math.min(3, rank - 1)]}`;
   }
@@ -1281,7 +1360,13 @@ function refreshHUD(){
   const board = $('board');
   if (S.players.length > 1){
     board.classList.remove('hidden');
-    board.innerHTML = S.players.slice().sort((a, b) => toPar(a) - toPar(b)).map(q => {
+    board.innerHTML = S.scramble ? S.players.map(q => {
+      // this round of the scramble: who has hit, and where it went
+      const note = q.hit && !q.holed ? (q.lie === 'green' ? `${Math.round(hdist(q.ball, h.pin) * YD_FT)}ft` : `${Math.round(hdist(q.ball, h.pin))}y`) : q.holed ? 'F' : '';
+      return `<div class="row ${q === p ? 'on' : ''}"><i style="background:${q.color}"></i><span class="n">${esc(q.name)}</span>
+        <span class="t">${note}</span><span class="s"></span></div>`;
+    }).join('') + `<div class="row"><span class="n">TEAM</span><span class="t"></span><span class="s ${toPar(p) < 0 ? 'u' : ''}">${fmtPar(toPar(p))}</span></div>`
+    : S.players.slice().sort((a, b) => toPar(a) - toPar(b)).map(q => {
       const t = toPar(q);
       return `<div class="row ${q === p ? 'on' : ''}"><i style="background:${q.color}"></i><span class="n">${esc(q.name)}</span>
         <span class="t">${q.holed ? 'F' : q.strokes ? '(' + q.strokes + ')' : ''}</span><span class="s ${t < 0 ? 'u' : ''}">${fmtPar(t)}</span></div>`;
@@ -1521,7 +1606,8 @@ function updateLabels(){
     label('live', 'live', `${Math.round(dd)}<small>y</small>`, { x: tmpP.x, y: tmpP.y + 0.4, z: tmpP.z }, dd > 3);
   } else label('live', 'live', '', null, false);
   for (const q of S.players){
-    const show = q !== p && !q.holed && S.phase !== 'intro';
+    // in a scramble, only balls already played this round are worth a name tag (in the pick, all of them)
+    const show = (q !== p || S.phase === 'pick') && !q.holed && S.phase !== 'intro' && (!S.scramble || q.hit);
     const at = q.remote ? q.marker.position : q.ball;
     label('pl' + S.players.indexOf(q), 'pl', `<i style="background:${q.color}"></i>${esc(q.name)}`, { x: at.x, y: at.y + 0.35, z: at.z }, show);
     if (show){
@@ -2063,6 +2149,14 @@ function paintMenu(){
     b.onclick = () => { settings.diff = b.dataset.v; saveSettings(); sfx.ui(); paintMenu(); };
   }
   $('diffDesc').textContent = DIFFICULTY[settings.diff].desc;
+  for (const b of $('formatSeg').querySelectorAll('button')){
+    b.classList.toggle('on', b.dataset.v === settings.format);
+    b.onclick = () => { settings.format = b.dataset.v; saveSettings(); sfx.ui(); paintMenu(); };
+  }
+  $('formatDesc').textContent = settings.format === 'scramble'
+    ? (settings.names.length > 1 ? 'Everyone hits, the team picks the best ball, and everyone plays from there. One team score against par.'
+                                 : 'Scramble needs at least two players: add someone below.')
+    : 'Everyone plays their own ball. Lowest score wins.';
   paintShopBtn();
   paintPlayers();
   paintToggles();
@@ -2079,9 +2173,9 @@ function paintPlayers(){
     ${i > 0 ? `<button class="x" data-i="${i}" aria-label="Remove">✕</button>` : ''}</div>`).join('') +
     (settings.names.length < 4 ? '<button class="addp" id="addP">+ Add player (pass and play)</button>' : '');
   box.querySelectorAll('input').forEach(inp => inp.oninput = () => { settings.names[+inp.dataset.i] = inp.value; saveSettings(); });
-  box.querySelectorAll('.x').forEach(b => b.onclick = () => { settings.names.splice(+b.dataset.i, 1); saveSettings(); paintPlayers(); });
+  box.querySelectorAll('.x').forEach(b => b.onclick = () => { settings.names.splice(+b.dataset.i, 1); saveSettings(); paintMenu(); });
   const add = $('addP');
-  if (add) add.onclick = () => { settings.names.push(`Player ${settings.names.length + 1}`); saveSettings(); sfx.ui(); paintPlayers(); };
+  if (add) add.onclick = () => { settings.names.push(`Player ${settings.names.length + 1}`); saveSettings(); sfx.ui(); paintMenu(); };
 }
 function paintToggles(){
   for (const id of ['tSound', 'pSound']) $(id).classList.toggle('on', settings.sound);
@@ -2118,6 +2212,7 @@ function buildAttract(){
 function toMenu(){
   if (net.online) net.leave();
   S.online = false; S.meIdx = 0;
+  $('pickOv').classList.add('hidden');
   timers.length = 0;
   cleanupPlayers();
   S.players = [];

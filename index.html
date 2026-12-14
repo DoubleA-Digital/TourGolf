@@ -355,6 +355,9 @@ table.card td .sc{ display: inline-grid; place-items: center; width: 24px; heigh
 /* hole summary */
 .hs-list{ display: flex; flex-direction: column; gap: 6px; }
 .hs-row{ display: flex; align-items: center; gap: 10px; background: rgba(255,255,255,.05); border-radius: 12px; padding: 8px 10px; }
+.hs-row.pick{ width: 100%; border: 1px solid transparent; color: inherit; text-align: left; cursor: pointer; font: inherit; }
+.hs-row.pick:hover{ background: rgba(255,255,255,.1); }
+.hs-row.pick.best{ border-color: rgba(255,207,74,.55); background: rgba(255,207,74,.08); }
 .hs-row .n{ flex: 1; font-family: var(--cond); font-weight: 800; font-size: 17px; }
 .hs-row .r{ font-family: var(--cond); font-weight: 800; font-size: 13px; letter-spacing: 1px; color: var(--dim); text-transform: uppercase; }
 .hs-row .st{ font-family: var(--cond); font-weight: 900; font-size: 24px; min-width: 30px; text-align: center; }
@@ -666,6 +669,10 @@ table.card td .sc{ display: inline-grid; place-items: center; width: 24px; heigh
     <div class="msec"><h3>Round</h3>
       <div class="seg" id="holesSeg"><button data-v="9">9 HOLES<small>Front nine</small></button><button data-v="18">18 HOLES<small>Full round</small></button></div></div>
 
+    <div class="msec"><h3>Format</h3>
+      <div class="seg" id="formatSeg"><button data-v="stroke">STROKE PLAY<small>Own ball</small></button><button data-v="scramble">SCRAMBLE<small>Team, best ball</small></button></div>
+      <div class="cdesc" id="formatDesc"></div></div>
+
     <div class="msec"><h3>Difficulty</h3>
       <div class="seg" id="diffSeg"><button data-v="amateur">AMATEUR</button><button data-v="pro">PRO</button><button data-v="tour">TOUR</button></div>
       <div class="cdesc" id="diffDesc"></div></div>
@@ -702,6 +709,12 @@ table.card td .sc{ display: inline-grid; place-items: center; width: 24px; heigh
   <div class="stats" id="cardStats"></div>
   <div class="reward hidden" id="cardReward"></div>
   <div class="btns" id="cardBtns"></div>
+</div></div>
+
+<div class="overlay hidden" id="pickOv"><div class="panel" style="max-width:460px">
+  <div class="sub">PICK THE BEST BALL</div>
+  <div class="sub" id="pkSub" style="opacity:.7;margin-top:-6px"></div>
+  <div class="hs-list" id="pkList"></div>
 </div></div>
 
 <div class="overlay hidden" id="holeOv"><div class="panel" style="max-width:460px">
