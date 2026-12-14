@@ -400,7 +400,6 @@ export class World {
      - palms: "Realistic Palm Tree 2 Free" by Next Spring (25 palms, near) and
        "Realistic Palm Tree Low Poly" by Free Models. (5 palms, far / low quality), both CC-BY-4.0
      - oaks: "oak trees" by DJMaesen (CC-BY-4.0)
-     - maples: "Fall Maple Trees (Geometry nodes)" by xylvnking (CC-BY-4.0), decimated in Blender
      - pines: "Pine tree" by Andriy Shekh; birches: "Birch Trees Pack | PS1 Low Poly" by Vova Truskov (both CC-BY-4.0) */
   loadModels(){
     this.treeModels = {};
@@ -478,7 +477,7 @@ export class World {
       one('models/palms/palm.gltf', 'palm', 'palm', /^M_Palm_P2_\d+$/), one('models/palms/palm_lod.gltf', 'palmLod', 'palm', /^Palm_Tree_By_Hamza_\d+$/),
       one('models/oak.glb', 'oak', 'oak', /^tree(small|medium|large)$/i),
       one('models/pine/scene.gltf', 'pine', 'pine', /^RootNode$/), one('models/birch/scene.gltf', 'birch', 'birch', /^Tree_Birch_T\d$/),
-      one('models/maple.glb', 'maple', 'maple', /^TREE_\d+_[A-Za-z]+\d*$/), one('models/maple_lod.glb', 'mapleLod', 'maple', /^TREE_\d+_[A-Za-z]+\d*$/)
+
     ]);
   }
 
