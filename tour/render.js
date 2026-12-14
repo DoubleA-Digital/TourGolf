@@ -400,21 +400,23 @@ export class World {
      - palms: "Realistic Palm Tree 2 Free" by Next Spring (25 palms, near) and
        "Realistic Palm Tree Low Poly" by Free Models. (5 palms, far / low quality), both CC-BY-4.0
      - oaks: "oak trees" by DJMaesen (CC-BY-4.0)
-     - maples: "Fall Maple Trees (Geometry nodes)" by xylvnking (CC-BY-4.0), decimated in Blender */
+     - maples: "Fall Maple Trees (Geometry nodes)" by xylvnking (CC-BY-4.0), decimated in Blender
+     - pines: "Pine tree" by Andriy Shekh; birches: "Birch Trees Pack | PS1 Low Poly" by Vova Truskov (both CC-BY-4.0) */
   loadModels(){
     this.treeModels = {};
     const loader = new GLTFLoader();
     const mats = {};
     const matFor = (m, kind) => {
-      const fol = kind === 'palm' ? /leaf|1212/i.test(m.name) : kind === 'sakura' ? /foliage/i.test(m.name) : /leaf|leaves/i.test(m.name);
+      const fol = kind === 'palm' ? /leaf|1212/i.test(m.name) : kind === 'sakura' ? /foliage/i.test(m.name) : kind === 'birch' || /lea[fv]/i.test(m.name);
       const key = kind + (fol ? 'f' : 'b') + (m.map ? m.map.uuid : m.color.getHexString());
       if (mats[key]) return mats[key];
       let mm;
       if (kind === 'palm'){
         mm = new THREE.MeshLambertMaterial({ map: m.map, color: m.map ? 0xffffff : m.color, side: THREE.DoubleSide, alphaTest: fol ? 0.5 : 0 });
       } else if (kind !== 'sakura'){
-        // oak leaves are alpha-cut cards; maple leaves are real geometry
-        mm = new THREE.MeshLambertMaterial({ map: m.map, color: m.map ? 0xffffff : m.color, side: THREE.DoubleSide, alphaTest: fol && m.alphaTest > 0 ? 0.3 : 0, alphaToCoverage: fol && m.alphaTest > 0 });
+        // oak, pine and birch leaves are alpha-cut cards; maple leaves are real geometry
+        const cut = fol && (m.alphaTest > 0 || m.transparent);
+        mm = new THREE.MeshLambertMaterial({ map: m.map, color: m.map ? 0xffffff : m.color, side: THREE.DoubleSide, alphaTest: cut ? 0.3 : 0, alphaToCoverage: cut });
       } else {
         // blossom glows a little, as petals do with low sun behind them
         mm = new THREE.MeshLambertMaterial({ map: m.map, side: THREE.DoubleSide, alphaTest: fol ? 0.42 : 0, transparent: false,
@@ -475,6 +477,7 @@ export class World {
       one('models/sakura.glb', 'sakura', 'sakura', /tree\d/), one('models/sakura_lod.glb', 'sakuraLod', 'sakura', /tree\d/),
       one('models/palms/palm.gltf', 'palm', 'palm', /^M_Palm_P2_\d+$/), one('models/palms/palm_lod.gltf', 'palmLod', 'palm', /^Palm_Tree_By_Hamza_\d+$/),
       one('models/oak.glb', 'oak', 'oak', /^tree(small|medium|large)$/i),
+      one('models/pine/scene.gltf', 'pine', 'pine', /^RootNode$/), one('models/birch/scene.gltf', 'birch', 'birch', /^Tree_Birch_T\d$/),
       one('models/maple.glb', 'maple', 'maple', /^TREE_\d+_[A-Za-z]+\d*$/), one('models/maple_lod.glb', 'mapleLod', 'maple', /^TREE_\d+_[A-Za-z]+\d*$/)
     ]);
   }
@@ -1017,17 +1020,19 @@ export class World {
     for (const t of list){
       const sc = (t.scale || 1) * scaleAll;
       const v = t.tint;
-      if ((t.kind === 'oak' || t.kind === 'maple') && this.treeModels && this.treeModels[t.kind]){
+      if ((t.kind === 'oak' || t.kind === 'maple' || t.kind === 'pine' || t.kind === 'birch') && this.treeModels && this.treeModels[t.kind]){
         // the modelled tree, sized by its crown like the palms
         const M = this.treeModels, lod = M[t.kind + 'Lod'];
         const set = (detail === 'low' || this.quality !== 'high') && lod ? lod : M[t.kind];
         const parts = set[Math.floor(v * 997) % set.length];
-        const H = (t.h + t.r * 0.8) * sc, Wd = t.r * 2.1 * sc;
+        const H = (t.kind === 'pine' ? t.trunk + t.r * 2.75 : t.kind === 'birch' ? t.h + t.r * 0.6 : t.h + t.r * 0.8) * sc;
+        const Wd = t.r * (t.kind === 'pine' ? 2 : 2.1) * sc;
         const sx = Math.min(H * 1.3, Math.max(H * 0.75, Wd / (parts.width || 1)));
         const m = comp(t.x, t.y - 0.1, t.z, sx, H, sx, t.rot);
         // the leaf texture is tinted per tree (colours above 1 brighten it): maples go red, orange or gold
         const b = 0.92 + ((v * 7.3) % 1) * 0.16;
-        const leaf = t.kind === 'oak' ? new THREE.Color(0.8 * b, 1.18 * b, 0.62 * b)
+        const leaf = t.kind === 'birch' ? new THREE.Color(b, b, b) : t.kind === 'pine' ? new THREE.Color(0.85 * b, 1.0 * b, 0.85 * b)
+          : t.kind === 'oak' ? new THREE.Color(0.8 * b, 1.18 * b, 0.62 * b)
           : v < 0.4 ? new THREE.Color(1.7 * b, 0.72 * b, 0.55 * b) : v < 0.78 ? new THREE.Color(1.65 * b, 1.1 * b, 0.6 * b) : new THREE.Color(1.55 * b, 1.4 * b, 0.6 * b);
         for (const p of parts) add(p.mat.userData.foliage ? t.kind + 'Leaf' : t.kind + 'Bark', p.geo, p.mat, m, p.mat.userData.foliage ? leaf : null);
       } else if (t.kind === 'oak' || t.kind === 'maple'){
