@@ -393,43 +393,71 @@ export class World {
     this.resize();
   }
 
-  /* Modelled cherry trees ("Cherry Blossom Trees" by Jagobo, CC-BY-4.0), thinned in Blender.
-     Each file holds three trees; every tree becomes a list of { geo, mat } parts at unit height. */
+  /* Modelled trees, each file a handful of trees; every tree becomes a list of { geo, mat } parts
+     standing on the origin at unit height.
+     - cherry trees: "Cherry Blossom Trees" by Jagobo (CC-BY-4.0), thinned in Blender
+     - palms: "Realistic Palm Tree 2 Free" by Next Spring (25 palms, near) and
+       "Realistic Palm Tree Low Poly" by Free Models. (5 palms, far / low quality), both CC-BY-4.0 */
   loadModels(){
     this.treeModels = {};
     const loader = new GLTFLoader();
     const mats = {};
-    const matFor = m => {
-      const fol = /foliage/i.test(m.name);
-      const key = (fol ? 'f' : 'b') + (m.map ? m.map.uuid : '');
+    const matFor = (m, kind) => {
+      const fol = kind === 'palm' ? /leaf|1212/i.test(m.name) : /foliage/i.test(m.name);
+      const key = kind + (fol ? 'f' : 'b') + (m.map ? m.map.uuid : m.color.getHexString());
       if (mats[key]) return mats[key];
-      // blossom glows a little, as petals do with low sun behind them
-      const mm = new THREE.MeshLambertMaterial({ map: m.map, side: THREE.DoubleSide, alphaTest: fol ? 0.42 : 0, transparent: false,
-        emissive: fol ? new THREE.Color('#ff8fa8').multiplyScalar(0.32) : new THREE.Color(0), emissiveMap: fol ? m.map : null });
+      let mm;
+      if (kind === 'palm'){
+        mm = new THREE.MeshLambertMaterial({ map: m.map, color: m.map ? 0xffffff : m.color, side: THREE.DoubleSide, alphaTest: fol ? 0.5 : 0 });
+      } else {
+        // blossom glows a little, as petals do with low sun behind them
+        mm = new THREE.MeshLambertMaterial({ map: m.map, side: THREE.DoubleSide, alphaTest: fol ? 0.42 : 0, transparent: false,
+          emissive: fol ? new THREE.Color('#ff8fa8').multiplyScalar(0.32) : new THREE.Color(0), emissiveMap: fol ? m.map : null });
+      }
       if (m.map){ m.map.anisotropy = 4; m.map.userData.shared = true; }
       mm.userData.shared = true;
       mm.userData.foliage = fol;
       return (mats[key] = mm);
     };
-    const one = (url, name) => new Promise(res => loader.load(url, g => {
-      const trees = [];
+    // which tree a mesh belongs to: the nearest ancestor whose name `re` matches
+    const one = (url, name, kind, re) => new Promise(res => loader.load(url, g => {
+      const trees = new Map();
       g.scene.updateMatrixWorld(true);
       g.scene.traverse(o => {
-        if (!o.isMesh) return;
-        const root = /tree\d/.test(o.name) ? o : o.parent;
-        const idx = +(/tree(\d)/.exec(root.name) || [0, trees.length])[1];
+        if (!o.isMesh || /_Lit_/.test(o.name)) return;
+        let root = o; while (root && !re.test(root.name)) root = root.parent;
+        if (!root) return;
         const geo = o.geometry.clone().applyMatrix4(o.matrixWorld);
-        (trees[idx] = trees[idx] || []).push({ geo, mat: matFor(o.material) });
+        if (!trees.has(root)) trees.set(root, []);
+        trees.get(root).push({ geo, mat: matFor(o.material, kind) });
       });
-      for (const parts of trees.filter(Boolean)){
-        let top = 0;
-        for (const p of parts){ p.geo.computeBoundingBox(); top = Math.max(top, p.geo.boundingBox.max.y); }
-        for (const p of parts){ p.geo.scale(1 / top, 1 / top, 1 / top); p.geo.computeBoundingSphere(); p.geo.userData.shared = true; }
+      const list = [...trees.values()];
+      for (const parts of list){
+        // stand the tree on the origin: the middle of its base, then unit height
+        let lo = Infinity, hi = -Infinity;
+        for (const p of parts){ p.geo.computeBoundingBox(); lo = Math.min(lo, p.geo.boundingBox.min.y); hi = Math.max(hi, p.geo.boundingBox.max.y); }
+        let cx = 0, cz = 0, n = 0;
+        for (const p of parts){
+          const P = p.geo.attributes.position;
+          for (let i = 0; i < P.count; i++) if (P.getY(i) < lo + (hi - lo) * 0.03){ cx += P.getX(i); cz += P.getZ(i); n++; }
+        }
+        const k = 1 / (hi - lo);
+        for (const p of parts){
+          p.geo.translate(-(n ? cx / n : 0), -lo, -(n ? cz / n : 0)).scale(k, k, k);
+          p.geo.computeBoundingSphere(); p.geo.userData.shared = true;
+        }
+        // crown spread at unit height, so a palm can be sized by its crown
+        let w = 0;
+        for (const p of parts){ p.geo.computeBoundingBox(); const b = p.geo.boundingBox; w = Math.max(w, b.max.x - b.min.x, b.max.z - b.min.z); }
+        parts.width = w;
       }
-      this.treeModels[name] = trees.filter(Boolean);
+      this.treeModels[name] = list;
       res();
     }, undefined, () => res()));        // no model: the procedural tree stands in
-    this.modelsReady = Promise.all([one('models/sakura.glb', 'sakura'), one('models/sakura_lod.glb', 'sakuraLod')]);
+    this.modelsReady = Promise.all([
+      one('models/sakura.glb', 'sakura', 'sakura', /tree\d/), one('models/sakura_lod.glb', 'sakuraLod', 'sakura', /tree\d/),
+      one('models/palms/palm.gltf', 'palm', 'palm', /^M_Palm_P2_\d+$/), one('models/palms/palm_lod.gltf', 'palmLod', 'palm', /^Palm_Tree_By_Hamza_\d+$/)
+    ]);
   }
 
   setQuality(q){
@@ -1010,6 +1038,17 @@ export class World {
         const rk = T.rock || [0.05, 0.45, 0.42];
         add('rock', pick(G.rock, v), mats.rock, comp(t.x, t.y + t.r * 0.12, t.z, t.r * sc, t.r * 0.66 * sc, t.r * 0.88 * sc, t.rot, v * 0.3, v * 0.2),
             hsl(rk[0] + v * 0.03, rk[1], rk[2] + v * 0.1));
+      } else if (t.kind === 'palm' && this.treeModels && (this.treeModels.palm || this.treeModels.palmLod)){
+        // the modelled palm: near ones from the detailed set at high quality, everything else the light one
+        const M = this.treeModels;
+        const set = (detail === 'low' || this.quality !== 'high' ? M.palmLod : M.palm) || M.palm || M.palmLod;
+        const parts = set[Math.floor(v * 997) % set.length];
+        // height from the course's trunk, spread from its crown radius; a palm is only stretched so far
+        const H = (t.trunk + t.r * 0.7) * sc, Wd = t.r * 2.1 * sc;
+        const sx = Math.min(H * 1.3, Math.max(H * 0.75, Wd / (parts.width || 1)));
+        const m = comp(t.x, t.y - 0.1, t.z, sx, H, sx, t.rot);
+        const frond = new THREE.Color().setHSL(0.16 + v * 0.06, 0.3, 0.86 + v * 0.12);
+        for (const p of parts) add(p.mat.userData.foliage ? 'palmLeaf' : 'palmBark', p.geo, p.mat, m, p.mat.userData.foliage ? frond : null);
       } else if (t.kind === 'palm'){
         // a curved trunk leaning away from the crown's base, then drooping fronds
         const segs = 4, lean = 0.12 + v * 0.3, seg = t.trunk * sc / segs;
