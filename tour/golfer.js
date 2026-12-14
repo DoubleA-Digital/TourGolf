@@ -10,6 +10,7 @@
    so nothing can come apart however far the body turns.
    ============================================================ */
 import * as THREE from 'three';
+import { loadHuman, makeHuman } from './human.js';
 
 const CLUB_SPECS = {
   driver: { L: 1.22, lie: 55, head: 'wood',   arms: 146, hinge: 104, turn: 92, stance: 0.24 },
@@ -236,6 +237,16 @@ export function createGolfer(color, skin){
     state.ankleX = S.x - 0.02;
     const sv = new THREE.Vector3().subVectors(S, state.pelvis0);
     spine.userData.tilt = Math.atan2(sv.x, sv.y);
+    if (human){
+      // the real body: hips flexed a touch, spine bent ~40° from them, shoulders over the hands so the arms hang
+      const d = human.dims, len = d.spine.length(), t = (kind === 'putter' ? 34 : kind === 'driver' ? 37 : 41) * DEG;
+      const hy = d.hipY * 0.93;
+      S.set(hands.x - 0.05, hy + len * Math.cos(t), 0);
+      state.S.copy(S);
+      state.pelvis0.set(S.x - len * Math.sin(t), hy + 0.05, 0);
+      state.ankleX = state.pelvis0.x + 0.2;
+      state.humanTilt = t - Math.atan2(d.spine.x, d.spine.y);
+    }
     spine.userData.len = sv.length();
     const len = sv.length();
     abdomen.position.y = 0.2;
@@ -267,7 +278,9 @@ export function createGolfer(color, skin){
   const qRig = new THREE.Quaternion(), qHinge = new THREE.Quaternion(), qAddr = new THREE.Quaternion();
   const qTilt = new THREE.Quaternion(), qTurn = new THREE.Quaternion(), qHip = new THREE.Quaternion();
   const mLook = new THREE.Matrix4();
-  const addressDir = v();
+  const addressDir = v(), poleL = v(), poleR = v();
+  const J = { pelvis, qHip, qSpine: spine.quaternion, aL: v(), aR: v(), qFootL: footL.quaternion, qFootR: footR.quaternion,
+              poleL, poleR, gL, gR, qHead: head.quaternion };
   const SOLE = new THREE.Vector3(-0.02, 0, 0.075);
 
   /* opts.down: this is the downswing from opts.top — the hips lead and the
@@ -325,14 +338,16 @@ export function createGolfer(color, skin){
     aR.set(-0.11, 0.05, 0).applyEuler(footR.rotation).add(toe);
     // the lead knee kicks in on the backswing; the trail knee drives through
     pole.set(1, 0, -0.25 + 0.5 * bw * Math.min(1, back)).normalize();
+    poleL.copy(pole);
     solveIK(hipL, aL, THIGH, SHIN, pole, knee);
     span(thighL, hipL, knee); span(shinL, knee, aL); kneeL.position.copy(knee); ankleL.position.copy(aL);
     pole.set(1, 0, 0.25 - 1.4 * lift).normalize();
+    poleR.copy(pole);
     solveIK(hipR, aR, THIGH, SHIN, pole, knee);
     span(thighR, hipR, knee); span(shinR, knee, aR); kneeR.position.copy(knee); ankleR.position.copy(aR);
 
     /* ---- torso: tilt toward the ball (straightening in the finish), turn about the spine ---- */
-    const tilt = (spine.userData.tilt || 0) * (1 - (style === 'full' ? 0.5 : style === 'chip' ? 0.15 : 0) * fin);
+    const tilt = (human ? state.humanTilt : spine.userData.tilt || 0) * (1 - (style === 'full' ? 0.5 : style === 'chip' ? 0.15 : 0) * fin);
     const len = spine.userData.len || 0.7;
     qTilt.setFromAxisAngle(ZAXIS, -tilt);
     qTurn.setFromAxisAngle(YAXIS, -turn * DEG);
@@ -384,6 +399,15 @@ export function createGolfer(color, skin){
     mLook.lookAt(look, headC, UP);
     head.quaternion.setFromRotationMatrix(mLook);
     span(neck, tmp.copy(spineDir).multiplyScalar(len - 0.05).add(pelvis), headC);
+
+    if (human){
+      // the same plan, in the real body's proportions: ankles at its height, the trail heel rolling over its toes
+      const d = human.dims;
+      J.aL.set(state.ankleX, d.ankleH + off.L, -st);
+      toe.set(state.ankleX + d.toeFwd, d.toeY + off.R, st - 0.05 * lift);
+      J.aR.set(-d.toeFwd, d.ankleH - d.toeY, 0).applyQuaternion(footR.quaternion).add(toe);
+      human.drive(J);
+    }
   }
 
   function update(dt, idle){
@@ -394,6 +418,15 @@ export function createGolfer(color, skin){
     pose(-Math.max(0, w), state.style);
   }
 
+  /* swap the capsule figure for the real character once it has loaded */
+  let human = null;
+  loadHuman().then(gltf => {
+    human = makeHuman(gltf, { shirt: color, skin: skin || '#d9a57e' });
+    for (const o of body.children) if (o !== clubG) o.visible = false;
+    body.add(human.object);
+    setClub(state.kind);
+  }).catch(e => console.warn('golfer model', e));
+
   setClub('iron');
-  return { group: root, setClub, pose, update, state, shirt, setGround };
+  return { group: root, setClub, pose, update, state, shirt, setGround, get human(){ return human; } };
 }
