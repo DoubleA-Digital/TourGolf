@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { CLUBS, PUTTER, SHOTS, LIES, SURF, DIFFICULTY, THEMES, PARS_18, STROKE_CAP, SCORE_NAMES,
          PLAYER_COLORS, G as GRAV, MPH } from './config.js';
 import { genHole, gradAt, underTree, defaultAim } from './course.js';
-import { launch, rollStart, simulate, speedFor, solveRising, windVec, samplePath, pathDuration } from './physics.js';
+import { launch, rollStart, simulate, speedFor, solveRising, lipAngle, windVec, samplePath, pathDuration } from './physics.js';
 import { World } from './render.js';
 import { createGolfer, clubKind } from './golfer.js';
 import { loadHuman } from './human.js';
@@ -447,10 +447,13 @@ function chipSpeed(carry, launchDeg, spin){
   if (chipCache.has(key)) return chipCache.get(key);
   const from = ballStart();
   // solved to a few millimetres of carry, finer than the simulation's own step
-  const v = solveRising(sp => {
+  const fly = sp => {
     const r = simulate(h, launch(from, S.aimYaw, sp, launchDeg, spin, 0), { airOnly: true, maxT: 8 });
     return r.carryPt ? hdist(r.carryPt, from) : 999;
-  }, carry, 0.5, 70, 0.004, 0.003);
+  };
+  let v = solveRising(fly, carry, 0.5, 70, 0.004, 0.003);
+  // a bank in the way can leave no speed that lands there: then swing as for flat ground, never flat out
+  if (Math.abs(fly(v) - carry) > 0.5) v = cachedSpeed(carry, launchDeg, spin);
   if (chipCache.size > 4000) chipCache.clear();
   chipCache.set(key, v);
   return v;
@@ -464,6 +467,8 @@ function chipParams(carry){
   else if (p.lie === 'deep'){ launchDeg -= 4; spin *= Math.max(0.1, 1 - 0.65 * f); }
   else if (p.lie === 'bunker' && S.shotType !== 'splash'){ spin *= 1 - 0.4 * f; }
   else if (p.lie === 'waste'){ spin *= 1 - 0.3 * f; }
+  // out of sand the face is laid open as far as the lip in front calls for
+  if (p.lie === 'bunker') launchDeg = clamp(Math.ceil(lipAngle(S.h, ballStart(), S.aimYaw) + 7), launchDeg, 64);
   if (p.under) launchDeg = Math.min(launchDeg, 8);
   return { launchDeg, spin, lie, F };
 }
@@ -480,17 +485,15 @@ function planChip(){
     S.chipTarget = clamp(dPin * (S.shotType === 'bump' ? 0.4 : S.shotType === 'flop' ? 0.92 : 0.75), 0.8, sh.maxCarry);
     return;
   }
-  let lo = 0.8, hi = Math.min(sh.maxCarry, dPin + 2);
-  for (let i = 0; i < 11; i++){
-    const mid = (lo + hi) / 2;
-    const r = simulate(h, buildChip(mid), { maxT: 14 });
-    const fx = Math.sin(S.aimYaw), fz = -Math.cos(S.aimYaw);
-    const along = (r.rest.x - p.ball.x) * fx + (r.rest.z - p.ball.z) * fz;
-    if (along < dPin) lo = mid; else hi = mid;
-  }
-  let t = (lo + hi) / 2;
+  // the best of a sweep, then finer round it: banks and bunker faces make the run-out jump about too much for bisection
+  let t = 0.8, best = 1e9;
+  const top = Math.min(sh.maxCarry, dPin + 2), look = c => {
+    const r = simulate(h, buildChip(c), { maxT: 14 }), miss = hdist(r.rest, h.pin) + (r.result === 'water' || r.result === 'ob' ? 50 : 0);
+    if (miss < best){ best = miss; t = c; }
+  };
+  for (let i = 1; i <= 8; i++) look(top * i / 8);
+  for (let w = top / 16; w > 0.15; w /= 2){ const c = t; if (c - w > 0.8) look(c - w); if (c + w < top) look(c + w); }
   if (S.diffKey === 'pro') t = Math.round(t / 2) * 2;
-  else if (S.diffKey === 'tour') t = dPin * (S.shotType === 'bump' ? 0.4 : S.shotType === 'flop' ? 0.92 : 0.75);
   S.chipTarget = clamp(t, 0.8, sh.maxCarry);
 }
 
@@ -1128,6 +1131,18 @@ function cameraAddress(){
   }
   const gy = groundY(pos.x, pos.z);
   if (pos.y < gy + 0.6) pos.y = gy + 0.6;
+  // nothing between the lens and the ball: rise over a bunker's near lip
+  if (!S.read && !S.overview){
+    let need = pos.y;
+    for (let t = 0.1; t < 0.86; t += 0.08) need = Math.max(need, (groundY(lerp(pos.x, b.x, t), lerp(pos.z, b.z, t)) + 0.12 - bv.y * t) / (1 - t));
+    pos.y = Math.min(need, Math.max(pos.y, bv.y + 4.6));
+  }
+  // from the bottom of a bunker the view would sail over the golfer's head: tip it down until the ball is in the picture
+  if (!S.read && !S.overview){
+    const far = Math.hypot(look.x - pos.x, look.z - pos.z), half = portraitFov(fov) * Math.PI / 360, room = innerWidth < innerHeight ? 0.42 : 0.74;
+    const toBall = Math.atan2(bv.y - pos.y, Math.hypot(b.x - pos.x, b.z - pos.z)), most = toBall + Math.atan(Math.tan(half) * room);
+    if (Math.atan2(look.y - pos.y, far) > most) look.y = pos.y + Math.tan(most) * far;
+  }
   cam.tPos.copy(pos); cam.tLook.copy(look); cam.tFov = portraitFov(fov);
   cam.k = S.read || S.overview ? 3 : 5;
 }
@@ -1265,22 +1280,16 @@ function applyCamera(dt){
    ============================================================ */
 function updatePreview(){
   const p = me(), h = S.h, D = S.D;
-  world.dots.clear(); world.groundDots.clear();
+  world.setAim(null); world.groundDots.clear();
   S.preview = null;
-  if (S.phase !== 'address'){ world.dots.commit(); world.groundDots.commit(); world.setRing(world.target, null); world.setRing(world.ghost, null); return; }
+  if (S.phase !== 'address'){ world.groundDots.commit(); world.setRing(world.target, null); world.setRing(world.ghost, null); return; }
   if (S.mode === 'full'){
     const M = S.meter;
     const power = M.phase === 'power' ? Math.max(0.05, M.m) : M.phase === 'return' || M.phase === 'done' ? M.power : 1;
     const st = buildFull(power, 0);
     const r = simulate(h, st, { airOnly: true, maxT: 12 });
     const land = r.carryPt || r.rest;
-    // arc as dots
-    const n = r.samples.length / 3;
-    const stepI = Math.max(1, Math.floor(n / 46));
-    for (let i = stepI; i < n; i += stepI){
-      const k = i / n;
-      world.dots.push(r.samples[i * 3], r.samples[i * 3 + 1], r.samples[i * 3 + 2], 1, 1, 1, 0.55 + 0.35 * k, 4.5);
-    }
+    world.setAim(r.samples, r.samples.length / 3);
     S.preview = { land, carry: r.carry };
     const rad = Math.max(1.6, r.carry * 0.028);
     world.setRing(world.target, land, rad, Math.max(0.25, rad * 0.16), M.phase === 'idle' ? '#ffffff' : '#ffcf4a', 0.95);
@@ -1291,9 +1300,7 @@ function updatePreview(){
     const r = simulate(h, st, { maxT: 14 });
     const n = r.samples.length / 3;
     const landI = r.carryPt ? Math.round(r.carryPt.t / r.sampleDt) : n;
-    const stepA = Math.max(1, Math.floor(landI / 22));   // evenly spaced whatever the flight time
-    for (let i = stepA; i < Math.min(landI, n); i += stepA)
-      world.dots.push(r.samples[i * 3], r.samples[i * 3 + 1], r.samples[i * 3 + 2], 1, 1, 1, 0.75, 4.5);
+    world.setAim(r.samples, Math.min(landI + 1, n));
     // rollout, faded according to difficulty
     const show = D.rollPreview;
     if (show > 0){
@@ -1340,7 +1347,7 @@ function updatePreview(){
     world.setRing(world.target, flatEnd, 0.18, 0.05, '#ffffff', 0.7);
     world.setRing(world.ghost, null);
   }
-  world.dots.commit(); world.groundDots.commit();
+  world.groundDots.commit();
 }
 // a dot on the drawn mesh, not the analytic surface (they differ by a few cm, enough to bury it)
 function groundDot(x, z, r, g, b, a){ world.groundDots.push(x, world.groundAt(x, z) + 0.02, z, r, g, b, a, 4); }
@@ -1354,7 +1361,7 @@ function hideControls(){
   for (const id of ['modes', 'clubSel', 'shotTypes', 'strike', 'meter', 'holdBtn', 'pace', 'actHint', 'bRead', 'shotInfo'])
     $(id).classList.add('hidden');
   world.setRing(world.target, null); world.setRing(world.ghost, null);
-  world.dots.clear(); world.dots.commit();
+  world.setAim(null);
   world.groundDots.clear(); world.groundDots.commit();
 }
 
@@ -2136,8 +2143,8 @@ const COURSE_ART = {
     <path d="M0 46 Q40 38 80 44 T120 42 V64 H0Z" fill="#eef3f7"/><path d="M14 64 Q44 48 74 52 T120 54 V64Z" fill="#5c9e48"/>
     <path d="M10 46 l5-13 5 13z M100 44 l5-14 5 14z" fill="#24443a"/><ellipse cx="78" cy="54" rx="10" ry="2.6" fill="#73c260"/>
     <path d="M80 54 V41" stroke="#fff" stroke-width="1"/><path d="M80 41 l6 2 -6 2z" fill="#1e6fff"/></svg>`,
-  sakura: `<svg viewBox="0 0 120 64" preserveAspectRatio="none"><defs><linearGradient id="gs" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6fa9e0"/><stop offset="1" stop-color="#f6e3ea"/></linearGradient></defs>
-    <rect width="120" height="64" fill="url(#gs)"/><path d="M58 36 L78 14 L98 36Z" fill="#9aa0c4"/><path d="M72 21 L78 14 L84 21 L80 20 L78 23 L75 20Z" fill="#fff"/>
+  sakura: `<svg viewBox="0 0 120 64" preserveAspectRatio="none"><defs><linearGradient id="gs" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4a5796"/><stop offset=".8" stop-color="#ffab86"/></linearGradient></defs>
+    <rect width="120" height="64" fill="url(#gs)"/><path d="M58 36 L78 14 L98 36Z" fill="#7a6a9c"/><path d="M72 21 L78 14 L84 21 L80 20 L78 23 L75 20Z" fill="#ffd9cc"/>
     <path d="M0 42 Q30 34 60 40 T120 38 V64 H0Z" fill="#4f8f3d"/><path d="M0 52 Q40 44 70 50 T120 48 V64 H0Z" fill="#62ad4a"/>
     <ellipse cx="30" cy="55" rx="10" ry="2.6" fill="#4fa3a0"/><path d="M13 44 V36 M104 42 V34" stroke="#4a2e24" stroke-width="2"/>
     <circle cx="10" cy="33" r="7" fill="#f7b8cf"/><circle cx="17" cy="31" r="6" fill="#ffd2e2"/><circle cx="101" cy="31" r="7" fill="#f7b8cf"/><circle cx="108" cy="33" r="5" fill="#ffd2e2"/>

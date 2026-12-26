@@ -10,7 +10,7 @@
    completion up front and then played back, so the camera knows where the
    ball will land.
    ============================================================ */
-import { G, BALL_R, CUP_R, CUP_DEPTH, POLE_R, POLE_H, AIR_K, CD0, CD_SPIN, CD_SLOW, SLOW_V, CL_K, CL_POW, CL_MAX,
+import { G, BALL_R, CUP_R, CUP_DEPTH, POLE_R, POLE_H, AIR_K, CD0, CD_SPIN, CD_SLOW, SLOW_V, CD_SLOW_MAX, CD_FAST, FAST_V, CL_K, CL_POW, CL_MAX,
          SPIN_DECAY, WIND_REF, SURF, MPH } from './config.js';
 import { gradAt } from './course.js';
 
@@ -54,7 +54,8 @@ function airAccel(px, py, pz, spin, a, wx, wz, out){
   const sp = Math.sqrt(vx * vx + vy * vy + vz * vz) || 1e-6;
   const S = BALL_R * spin * RPM / sp;
   const CL = Math.min(CL_MAX, CL_K * Math.pow(S, CL_POW));
-  const Cd = CD0 + CD_SPIN * Math.min(S, 0.6) + CD_SLOW * Math.max(0, 1 - sp / SLOW_V);
+  const Cd = CD0 + CD_SPIN * Math.min(S, 0.6) + Math.min(CD_SLOW_MAX, CD_SLOW * Math.max(0, 1 - sp / SLOW_V))
+    - CD_FAST * Math.min(0.4, Math.max(0, sp / FAST_V - 1));
   // lift direction = axis x v
   let lx = a.y * vz - a.z * vy, ly = a.z * vx - a.x * vz, lz = a.x * vy - a.y * vx;
   const lL = Math.sqrt(lx * lx + ly * ly + lz * lz) || 1;
@@ -126,6 +127,14 @@ export function solveRising(f, target, lo, hi, xTol, fTol = 1e-5, maxIt = 60){
 export function speedFor(carry, launchDeg, spin){
   if (carry <= 0.2) return 0.5;
   return solveRising(v => flatCarry(v, launchDeg, spin).carry, carry, 1, 140, 139 / (1 << 28), 1e-6);
+}
+
+/* How steeply a ball at `p` has to leave to clear the ground just ahead (a bunker's lip), in degrees. */
+export function lipAngle(hole, p, yaw, reach = 7){
+  let a = 0;
+  for (let d = 0.4; d <= reach; d += 0.2)
+    a = Math.max(a, Math.atan2(hole.heightAt(p.x + Math.sin(yaw) * d, p.z - Math.cos(yaw) * d) + 0.18 - p.y, d));
+  return a * 180 / Math.PI;
 }
 
 /* Simulate a shot to completion.

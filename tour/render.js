@@ -12,22 +12,23 @@ import { gradAt } from './course.js';
 import { mulberry32, makeNoise } from './noise.js';
 import { Sky, SKY_GLSL, noiseTexture } from './sky.js';
 import { Turf } from './turf.js';
-import { canopyGeometry, pineGeometry, frondGeometry, rockGeometry, trunkGeometry, leafCrown, leafTexture } from './foliage.js';
+import { canopyGeometry, pineGeometry, frondGeometry, rockGeometry, trunkGeometry, leafCrown, leafTexture, spruceParts, boughTexture } from './foliage.js';
 
 /* ---------- shared shader bits ---------- */
 const patchU = { value: new THREE.Vector4(1e6, 1e6, -1e6, -1e6) };   // where the fine mesh round the green is solid
 const pinU = { value: new THREE.Vector3(1e6, 1e6, 0) };        // the hole itself: x, z, radius
+const groundU = { uSunXZ: { value: new THREE.Vector2(1, 0) }, uTreeSh: { value: null }, uShTone: { value: new THREE.Vector3(0.5, 0.55, 0.6) } };   // sun over the ground, and the trees' shadows on it
 function addDetail(mat, detailTex, strength, edge, patch = false){
   mat.customProgramCacheKey = () => 'ground' + strength + (patch ? 'p' : '');
   mat.onBeforeCompile = sh => {
     Object.assign(sh.uniforms, { detailMap: { value: detailTex }, uMin: { value: new THREE.Vector2(edge.minX, edge.minZ) }, uMax: { value: new THREE.Vector2(edge.maxX, edge.maxZ) },
-      uOuter: { value: new THREE.Color(edge.color).multiplyScalar(0.92) }, macroMap: { value: edge.macro }, maskMap: { value: edge.mask }, uPin: pinU, uPatch: patchU });
+      uOuter: { value: new THREE.Color(edge.color).multiplyScalar(0.92) }, macroMap: { value: edge.macro }, maskMap: { value: edge.mask }, uPin: pinU, uPatch: patchU, ...groundU });
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vWPos;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;');
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
-        varying vec3 vWPos; uniform sampler2D detailMap; uniform sampler2D maskMap; uniform sampler2D macroMap; uniform vec2 uMin; uniform vec2 uMax; uniform vec3 uOuter; uniform vec3 uPin; uniform vec4 uPatch;`)
+        varying vec3 vWPos; uniform sampler2D detailMap; uniform sampler2D maskMap; uniform sampler2D macroMap; uniform vec2 uMin; uniform vec2 uMax; uniform vec3 uOuter; uniform vec3 uPin; uniform vec4 uPatch; uniform vec2 uSunXZ; uniform sampler2D uTreeSh; uniform vec3 uShTone;`)
       .replace('#include <map_fragment>', `#include <map_fragment>
         if (distance(vWPos.xz, uPin.xy) < uPin.z) discard;                       // the cup is a real hole
         ${patch ? '' : 'if (vWPos.x > uPatch.x && vWPos.z > uPatch.y && vWPos.x < uPatch.z && vWPos.z < uPatch.w) discard;   // the coarse mesh would poke through hollows'}
@@ -38,6 +39,30 @@ function addDetail(mat, detailTex, strength, edge, patch = false){
         float k1 = 1.0 - smoothstep(5.0, 34.0, dd), k2 = (1.0 - smoothstep(30.0, 160.0, dd)) * 0.75, k3 = 0.5, longer = min(1.0, gm.r * 2.4);
         vec3 dt = mix(vec3(g1.r, g2.r, g3.r), vec3(g1.g, g2.g, g3.g), gm.b) * 2.0 - 1.0;
         float dg = dt.x * k1 + dt.y * k2 * (0.55 + 0.6 * longer) + dt.z * k3 * (0.3 + 0.9 * longer);
+        if (gm.b > 0.5){
+          // sand up close: grains, the rake's furrows and a few footprints, lit from the sun's side
+          vec2 sp = vWPos.xz; float wob = texture2D(macroMap, sp * 0.031).r - 0.5, px = max(length(dFdx(sp)), length(dFdy(sp)));
+          float grit = texture2D(detailMap, sp * 3.7).g + texture2D(detailMap, sp.yx * 1.9 + 0.3).g - 1.0;
+          diffuseColor.rgb *= 1.0 + grit * 0.36 * (1.0 - smoothstep(0.002, 0.02, px));
+          float lie = abs(normalize(cross(dFdx(vWPos), dFdy(vWPos))).y), level = smoothstep(0.8, 0.93, lie);           // nobody rakes, or walks up, a wall of sand
+          if (gm.b > 0.85){
+            float pass = floor(dot(sp, vec2(0.6, -0.8)) / 1.1 + wob * 1.4), an = 0.64 + wob * 1.5 + (fract(pass * 0.618) - 0.5) * 0.36;
+            vec2 rd = vec2(cos(an), sin(an)); float ph = dot(sp, vec2(-rd.y, rd.x)) * 6.2832 / 0.085 + wob * 9.0;
+            float fine = (1.0 - smoothstep(0.006, 0.022, px)) * level, sl = cos(ph) * (0.75 + 0.5 * texture2D(detailMap, sp * 0.4).g) * fine;
+            vec2 g2 = vec2(-rd.y, rd.x) * sl * 0.34;
+            float dk = 0.0;
+            for (int q = 0; q < 2; q++){
+              vec2 cs = (sp + float(q) * vec2(3.1, 7.7)) / 1.45, ci = floor(cs), h2 = fract(sin(vec2(dot(ci, vec2(127.1, 311.7)), dot(ci, vec2(269.5, 183.3)))) * 43758.5453);
+              if (h2.x < 0.3 && level > 0.5){
+                float fa = h2.y * 6.2832; vec2 d2 = (fract(cs) - 0.5 - (h2 - 0.5) * vec2(0.3, 0.4)) * 1.45; d2 = mat2(cos(fa), sin(fa), -sin(fa), cos(fa)) * d2;
+                float nar = d2.x > 0.0 ? 0.062 : 0.045; vec2 e = d2 / vec2(0.155, nar); float r2 = dot(e, e), in2 = 1.0 - smoothstep(0.55, 1.0, r2), rim = smoothstep(0.7, 1.0, r2) * (1.0 - smoothstep(1.0, 1.7, r2));
+                vec2 gd = mat2(cos(fa), -sin(fa), sin(fa), cos(fa)) * (e / vec2(0.155, nar)) * 0.05;
+                g2 = mix(g2, vec2(0.0), in2) + gd * (smoothstep(0.35, 0.8, r2) * (1.0 - smoothstep(0.8, 1.05, r2)) * 1.3 - rim * 0.9); dk += in2 * 0.13;
+              }
+            }
+            diffuseColor.rgb *= clamp(1.0 + dot(g2, uSunXZ) * 0.62 - dk, 0.45, 1.5);
+          }
+        }
         diffuseColor.rgb *= max(0.35, 1.0 + dg * ${strength.toFixed(2)} * (1.0 + 0.5 * longer) * mix(1.0, 0.5, gm.b));
         ${patch ? '' : `
         // past the painted course the texture is only stretched edge pixels: use mottled ground instead
@@ -45,7 +70,16 @@ function addDetail(mat, detailTex, strength, edge, patch = false){
         float ew = smoothstep(-16.0, 2.0, ex);
         float m1 = texture2D(macroMap, vWPos.xz * 0.0061).r, m2 = texture2D(macroMap, vWPos.xz * 0.0013 + 0.37).r, m3 = texture2D(macroMap, vWPos.zx * 0.027).r;
         vec3 oc = uOuter * (0.62 + 0.42 * m1 + 0.36 * m2) * (0.8 + 0.4 * m3) * (1.0 + dg * 0.5);
-        diffuseColor.rgb = mix(diffuseColor.rgb, oc, ew);`}`);
+        diffuseColor.rgb = mix(diffuseColor.rgb, oc, ew);`}`)
+      // trees outside the live shadow map have theirs drawn once per hole, seen from above
+      .replace('#include <lights_fragment_begin>', `
+        float farSh = 1.0;
+        #if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS > 0
+          vec2 lc = abs(vDirectionalShadowCoord[0].xy - 0.5); farSh = smoothstep(0.455, 0.5, max(lc.x, lc.y));
+        #endif
+        float tsh = texture2D(uTreeSh, (vWPos.xz - uMin) / (uMax - uMin)).r * farSh;
+        diffuseColor.rgb *= mix(vec3(1.0), uShTone, tsh);
+        #include <lights_fragment_begin>`);
   };
 }
 
@@ -393,15 +427,15 @@ export class World {
 
     this.buildBall();
     this.buildTracer();
+    this.buildAim();
     // aiming aids skip the depth test: a raised green's bank or a crest in the fairway
     // would otherwise swallow the end of the arc, and terrain or grass would bury a ground line
-    this.dots = new Dots(400, { depthTest: false });                 // shot arcs
     this.groundDots = new Dots(400, { depthTest: false, order: 6 }); // putt read, rollout
     this.flow = new Dots(420);                       // green-reading flow
     this.parts = new Dots(900, { order: 6 });       // particles
     this.ambN = new Dots(700, { order: 4 });        // drifting petals and pollen
     this.ambA = new Dots(500, { order: 4, additive: true });   // embers
-    this.scene.add(this.dots.obj, this.groundDots.obj, this.flow.obj, this.parts.obj, this.ambN.obj, this.ambA.obj);
+    this.scene.add(this.groundDots.obj, this.flow.obj, this.parts.obj, this.ambN.obj, this.ambA.obj);
     this.particles = [];
     this.buildTarget();
     this.turf = new Turf();
@@ -506,7 +540,21 @@ export class World {
       one('models/oak.glb', 'oak', 'oak', /^tree(small|medium|large)$/i),
       one('models/pine/scene.gltf', 'pine', 'pine', /^RootNode$/), one('models/birch/scene.gltf', 'birch', 'birch', /^Tree_Birch_T\d$/),
 
-    ]);
+    ]).then(() => this.growSpruces());
+  }
+
+  /* Snow-laden spruces: our own, but handled exactly like the modelled trees. */
+  growSpruces(){
+    if (this.treeModels.spruce) return;
+    const wood = new THREE.MeshLambertMaterial({ vertexColors: true }), bough = leafy(new THREE.MeshLambertMaterial({ map: boughTexture() }), 0.4, 0.5);
+    bough.userData.foliage = true; wood.userData.shared = bough.userData.shared = true;
+    const grow = hi => [11, 23, 37, 53].map(s => {
+      const t = spruceParts(s, hi), parts = [{ geo: t.wood, mat: wood }, { geo: t.leaves, mat: bough }];
+      parts.width = t.width; for (const p of parts){ p.geo.computeBoundingSphere(); p.geo.userData.shared = true; }
+      return parts;
+    });
+    this.treeModels.spruce = grow(true); this.treeModels.spruceLod = grow(false);
+    this.treeModels.spruce.forEach((t, i) => { t.far = this.treeModels.spruceLod[i].far = this.impostor(t, t.width); });
   }
 
   /* A stand-in for a distant tree: its picture on three crossed cards. A few
@@ -577,7 +625,7 @@ export class World {
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
-    for (const d of [this.dots, this.groundDots, this.flow, this.parts, this.ambN, this.ambA]) if (d) d.mat.uniforms.pr.value = pr;
+    for (const d of [this.groundDots, this.flow, this.parts, this.ambN, this.ambA]) if (d) d.mat.uniforms.pr.value = pr;
     this.pr = pr;
   }
 
@@ -586,6 +634,8 @@ export class World {
     this.sky.setTheme(T, this.quality);
     const sd = new THREE.Vector3(...T.sun).normalize();
     this.sunDir = sd;
+    groundU.uSunXZ.value.set(sd.x, sd.z).normalize().multiplyScalar(1.15 - sd.y * 0.5);
+    { const sk = new THREE.Color(T.hemi[0]); groundU.uShTone.value.set(0.42 * sk.r, 0.47 * sk.g, 0.56 * sk.b).addScalar(0.03); }
     this.sun.position.copy(sd).multiplyScalar(400);      // light from the theme's sun, not straight down
     this.sun.color.set(T.sunColor);
     this.sun.intensity = T.sunI * 1.12;
@@ -699,7 +749,7 @@ export class World {
     if (!prep || prep.quality !== this.quality) prep = prepareHole(h, this.quality);
 
     /* ---- surface texture ---- */
-    const painted = paintRegion(h, b, surfacePPY(this.quality), {}, prep.main);
+    const painted = paintRegion(h, b, surfacePPY(this.quality), { noShadows: true }, prep.main);
     this.surfaceCanvas = painted.canvas;
     const tex = new THREE.CanvasTexture(painted.canvas);
     tex.colorSpace = THREE.SRGBColorSpace;
@@ -761,7 +811,7 @@ export class World {
 
     /* ---- high-res green patch ---- */
     const gReg = prep.gReg, gr = gReg.r;
-    const gp = paintRegion(h, gReg, 14, { edgeFade: 3, salt: 3 }, prep.green);
+    const gp = paintRegion(h, gReg, 14, { edgeFade: 3, salt: 3, noShadows: true }, prep.green);
     const gtex = new THREE.CanvasTexture(gp.canvas);
     gtex.colorSpace = THREE.SRGBColorSpace; gtex.flipY = false; gtex.anisotropy = 16;
     const { gn, gs } = prep.gpatch, gH = prep.gpatch.heights;
@@ -834,6 +884,7 @@ export class World {
 
     /* ---- trees ---- */
     this.buildTrees(h.trees, this.holeGroup, T, 1, true);
+    this.castTrees(h);
     this.buildScenery(h);
 
     /* ---- green grid for reading putts ---- */
@@ -1007,7 +1058,7 @@ export class World {
     const tb = h.teeBox;
     for (const side of [-1, 1]){
       const m = new THREE.Group(); m.add(new THREE.Mesh(geo, mm), new THREE.Mesh(ringG, wm)); m.children.forEach(o => { o.castShadow = o.receiveShadow = true; });
-      const lx = side * 3.6, lz = -tb.hl * 0.6;
+      const lx = side * 3, lz = -tb.hl * 0.86;            // ahead of the ball and clear of the controls
       const c = Math.cos(-tb.rot), s = Math.sin(-tb.rot);
       const x = tb.x + lx * c - lz * s, z = tb.z + lx * s + lz * c;
       m.position.set(x, this.groundAt(x, z) - 0.004, z);
@@ -1085,19 +1136,19 @@ export class World {
     for (const t of list){
       const sc = (t.scale || 1) * scaleAll;
       const v = t.tint;
-      if ((t.kind === 'oak' || t.kind === 'maple' || t.kind === 'pine' || t.kind === 'birch') && this.treeModels && this.treeModels[t.kind]){
+      if ((t.kind === 'oak' || t.kind === 'maple' || t.kind === 'pine' || t.kind === 'birch' || t.kind === 'spruce') && this.treeModels && this.treeModels[t.kind]){
         // the modelled tree, sized by its crown like the palms
         const M = this.treeModels, lod = M[t.kind + 'Lod'];
         const set = (detail === 'low' || this.quality !== 'high') && lod ? lod : M[t.kind];
         let parts = set[Math.floor(v * 997) % set.length]; const wide = parts.width;
         if (parts.far && isFar && isFar(t)) parts = parts.far;
-        const H = (t.kind === 'pine' ? t.trunk + t.r * 2.75 : t.kind === 'birch' ? t.h + t.r * 0.6 : t.h + t.r * 0.8) * sc;
-        const Wd = t.r * (t.kind === 'pine' ? 2 : 2.1) * sc;
+        const H = (t.kind === 'pine' ? t.trunk + t.r * 2.75 : t.kind === 'spruce' ? t.trunk + t.r * 3.1 : t.kind === 'birch' ? t.h + t.r * 0.6 : t.h + t.r * 0.8) * sc;
+        const Wd = t.r * (t.kind === 'pine' || t.kind === 'spruce' ? 2 : 2.1) * sc;
         const sx = Math.min(H * 1.3, Math.max(H * 0.75, Wd / (wide || 1)));
         const m = comp(t.x, t.y - 0.1, t.z, sx, H, sx, t.rot);
         // the leaf texture is tinted per tree (colours above 1 brighten it): maples go red, orange or gold
         const b = 0.92 + ((v * 7.3) % 1) * 0.16;
-        const leaf = t.kind === 'birch' ? new THREE.Color(b, b, b) : t.kind === 'pine' ? new THREE.Color(1.75 * b, 2.9 * b, 6 * b)
+        const leaf = t.kind === 'birch' || t.kind === 'spruce' ? new THREE.Color(b, b, b) : t.kind === 'pine' ? new THREE.Color(1.75 * b, 2.9 * b, 6 * b)
           : t.kind === 'oak' ? new THREE.Color(1.1 * b, 1.5 * b, 0.85 * b)
           : v < 0.4 ? new THREE.Color(1.7 * b, 0.72 * b, 0.55 * b) : v < 0.78 ? new THREE.Color(1.65 * b, 1.1 * b, 0.6 * b) : new THREE.Color(1.55 * b, 1.4 * b, 0.6 * b);
         for (const p of parts) add(p.mat.userData.foliage ? t.kind + 'Leaf' : t.kind + 'Bark', p.geo, p.mat, m, p.mat.userData.foliage ? leaf : null);
@@ -1275,6 +1326,36 @@ export class World {
       if (shadows){ inst.castShadow = true; inst.receiveShadow = true; }
       parent.add(inst);
     }
+  }
+
+  /* Every tree's shadow as it falls on the drawn ground, looked down on: one picture per hole. The
+     live shadow map only covers what is near; this carries on where it stops, and is all that the
+     low setting needs. */
+  castTrees(h){
+    const b = h.bounds, W = b.maxX - b.minX, D = b.maxZ - b.minZ, k = Math.min(this.quality === 'high' ? 4 : 2.5, 4096 / Math.max(W, D));
+    if (this.treeSh) this.treeSh.dispose();
+    const rt = this.treeSh = new THREE.WebGLRenderTarget(Math.round(W * k), Math.round(D * k), { depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter });
+    const g = this.terr, tex = new THREE.DataTexture(g.heights, g.nx, g.nz, THREE.RedFormat, THREE.FloatType); tex.minFilter = tex.magFilter = THREE.NearestFilter; tex.needsUpdate = true;
+    const s = this.sunDir, slope = Math.min(4.5, 1 / Math.max(0.2, s.y)), run = new THREE.Vector2(-s.x * slope, -s.z * slope), made = [], sc = new THREE.Scene();
+    for (const o of this.holeGroup.children) if (o.isInstancedMesh && o.castShadow){
+      const m = new THREE.ShaderMaterial({ side: THREE.DoubleSide, depthTest: false, depthWrite: false, defines: o.material.map ? { CUT: 1 } : {},
+        uniforms: { map: { value: o.material.map }, hgt: { value: tex }, run: { value: run }, lo: { value: new THREE.Vector2(b.minX, b.minZ) }, size: { value: new THREE.Vector2(W, D) }, grid: { value: new THREE.Vector3(g.nx, g.nz, g.step) } },
+        vertexShader: `uniform highp sampler2D hgt; uniform vec2 run; uniform vec2 lo; uniform vec2 size; uniform vec3 grid; varying vec2 vU;
+          float at(vec2 p){ return texelFetch(hgt, ivec2(clamp((p - lo) / grid.z + 0.5, vec2(0.0), grid.xy - 1.0)), 0).r; }
+          void main(){ vU = uv; vec3 p = (instanceMatrix * vec4(position, 1.0)).xyz; vec2 q = p.xz;
+            for (int i = 0; i < 4; i++) q = mix(q, p.xz + run * max(0.0, p.y - at(q)), i < 1 ? 1.0 : 0.7);          // walk down the sun's ray to the ground
+            vec2 c = (q - lo) / size; gl_Position = vec4(c * 2.0 - 1.0, 0.0, 1.0); }`,
+        fragmentShader: `uniform sampler2D map; varying vec2 vU; void main(){
+          #ifdef CUT
+            if (texture2D(map, vU).a < 0.4) discard;
+          #endif
+          gl_FragColor = vec4(1.0); }` });
+      const c = new THREE.InstancedMesh(o.geometry, m, o.count); c.instanceMatrix = o.instanceMatrix; c.frustumCulled = false; sc.add(c); made.push(m);
+    }
+    const r = this.renderer, old = r.getRenderTarget(), cc = new THREE.Color(), ca = r.getClearAlpha(), sm = r.shadowMap.enabled; r.getClearColor(cc);
+    r.shadowMap.enabled = false; r.setRenderTarget(rt); r.setClearColor(0x000000, 1); r.clear(); r.render(sc, new THREE.Camera()); r.setRenderTarget(old); r.setClearColor(cc, ca); r.shadowMap.enabled = sm;
+    for (const m of made) m.dispose(); tex.dispose();
+    groundU.uTreeSh.value = rt.texture;
   }
 
   /* ---- scenery outside the hole ---- */
@@ -1671,6 +1752,41 @@ export class World {
     g.attributes.alpha.needsUpdate = true;
   }
 
+  /* The planned shot, as one soft line: firm where it leaves and lands, and nearly gone where it
+     would otherwise be drawn across the sky. */
+  buildAim(){
+    const max = this.aimMax = 64, g = new THREE.BufferGeometry(), idx = [];
+    this.aimPos = new Float32Array(max * 6); this.aimA = new Float32Array(max * 4); this.aim = null;
+    g.setAttribute('position', new THREE.BufferAttribute(this.aimPos, 3).setUsage(THREE.DynamicDrawUsage)); g.setAttribute('edge', new THREE.BufferAttribute(this.aimA, 2).setUsage(THREE.DynamicDrawUsage));
+    for (let i = 0; i < max - 1; i++){ const a = i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+    g.setIndex(idx); g.setDrawRange(0, 0);
+    this.aimMesh = new THREE.Mesh(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, depthTest: false, side: THREE.DoubleSide,
+      vertexShader: 'attribute vec2 edge; varying vec2 vE; void main(){ vE = edge; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: 'varying vec2 vE; void main(){ float e = 1.0 - abs(vE.x); gl_FragColor = vec4(vec3(1.0), vE.y * smoothstep(0.0, 0.7, e)); }' }));
+    this.aimMesh.frustumCulled = false; this.aimMesh.renderOrder = 5; this.scene.add(this.aimMesh);
+  }
+  // samples: x, y, z triples; n: how many of them to draw
+  setAim(samples, n, strength = 1){
+    if (!samples || n < 3){ this.aim = null; return; }
+    const m = Math.min(this.aimMax, n), P = new Float32Array(m * 3); let lo = Infinity, hi = -Infinity;
+    for (let i = 0; i < m; i++){ const f = i / (m - 1) * (n - 1), a = Math.floor(f), b = Math.min(n - 1, a + 1); for (let k = 0; k < 3; k++) P[i * 3 + k] = samples[a * 3 + k] + (samples[b * 3 + k] - samples[a * 3 + k]) * (f - a); lo = Math.min(lo, P[i * 3 + 1]); hi = Math.max(hi, P[i * 3 + 1]); }
+    this.aim = { P, m, lo, hi, strength };
+  }
+  drawAim(){
+    const g = this.aimMesh.geometry, A = this.aim;
+    if (!A){ g.setDrawRange(0, 0); return; }
+    const { P, m } = A, c = this.camera.position, w = Math.tan(this.camera.fov * Math.PI / 360) / window.innerHeight * 2 * 2.2;      // a constant width in pixels
+    for (let i = 0; i < m; i++){
+      const j = Math.min(m - 1, i + 1) * 3, h = Math.max(0, i - 1) * 3, o = i * 3, vx = c.x - P[o], vy = c.y - P[o + 1], vz = c.z - P[o + 2], d = Math.hypot(vx, vy, vz);
+      const tx = P[j] - P[h], ty = P[j + 1] - P[h + 1], tz = P[j + 2] - P[h + 2]; let ox = ty * vz - tz * vy, oy = tz * vx - tx * vz, oz = tx * vy - ty * vx; const L = (Math.hypot(ox, oy, oz) || 1) / (d * w);
+      ox /= L; oy /= L; oz /= L; const q = i * 6, e = i * 4;
+      this.aimPos[q] = P[o] + ox; this.aimPos[q + 1] = P[o + 1] + oy; this.aimPos[q + 2] = P[o + 2] + oz; this.aimPos[q + 3] = P[o] - ox; this.aimPos[q + 4] = P[o + 1] - oy; this.aimPos[q + 5] = P[o + 2] - oz;
+      const up = -vy / (d || 1), sky = Math.min(1, Math.max(0, up / 0.09)), t = i / (m - 1), a = A.strength * (0.92 - 0.6 * sky) * Math.min(1, i / 3) * (t > 0.8 ? 1 : 0.8);
+      this.aimA[e] = -1; this.aimA[e + 2] = 1; this.aimA[e + 1] = this.aimA[e + 3] = a;
+    }
+    g.setDrawRange(0, (m - 1) * 6); g.attributes.position.needsUpdate = g.attributes.edge.needsUpdate = true;
+  }
+
   buildTarget(){
     const segs = 56;
     const g = new THREE.BufferGeometry();
@@ -1799,7 +1915,7 @@ export class World {
       sp.position.set(b.x + Math.sin(this.t * 0.05 + i) * 40, b.y + Math.sin(this.t * 0.04 + i * 1.7) * 25, b.z);
     });
   }
-  render(){ this.renderer.render(this.scene, this.camera); }
+  render(){ this.drawAim(); this.renderer.render(this.scene, this.camera); }
 
   // centre the shadow map a little ahead of the camera, snapped to its texels so edges don't crawl
   followShadow(){

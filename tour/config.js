@@ -10,13 +10,13 @@ export const MPH = 0.4889;              // 1 mph in yd/s
 export const FT = 1 / 3;                // a foot in yards
 
 // Air. Drag and lift share the 0.5*rho*A/m factor (per yard of travel).
-// S is the spin ratio (surface speed / air speed): CD = CD0 + CD_SPIN*S, plus a little
-// extra as the ball slows, and CL = CL_K * S^CL_POW up to CL_MAX. The numbers are fitted to
-// PGA Tour launch-monitor averages (driver to pitching wedge: carry, apex and landing angle).
+// S is the spin ratio (surface speed / air speed). CD = CD0 + CD_SPIN*S, less at the speeds only
+// woods reach and more as the ball slows (up to CD_SLOW_MAX); CL = CL_K * S^CL_POW up to CL_MAX.
+// Fitted to PGA Tour launch-monitor averages, driver to pitching wedge: carry, apex and landing angle.
 export const AIR_K = 0.01746;
-export const CD0 = 0.2246, CD_SPIN = 0.2637, CD_SLOW = 0.0505, SLOW_V = 40;
-export const CL_K = 0.5626, CL_POW = 0.4869, CL_MAX = 0.3368;
-export const SPIN_DECAY = 21.5;         // seconds for spin to fall to 1/e
+export const CD0 = 0.2586, CD_SPIN = 0.0852, CD_SLOW = 1.0, SLOW_V = 32.09, CD_SLOW_MAX = 0.24, CD_FAST = 0.36, FAST_V = 60;
+export const CL_K = 0.6517, CL_POW = 0.6261, CL_MAX = 0.2867;
+export const SPIN_DECAY = 45;           // seconds for spin to fall to 1/e
 export const WIND_REF = 11;             // yards up (10 m) where the wind on the dial blows; less below, more above
 
 // The hole: a 4.25 in cup, 4 in deep, and a flagstick
@@ -192,7 +192,7 @@ export const THEMES = {
     sky:['#4e78a8', '#f1cfae'], fog:'#d9c3b0', sun:[-0.4, 0.55, -0.45], sunColor:'#ffdcb0', sunI:2.4,
     hemi:['#f6dcc6', '#3b3530', 1.0],
     fairway:'#4fa443', fairway2:'#5bb04c', green:'#5dbd4f', green2:'#6ac85b', fringe:'#4ea845',
-    rough:'#3d8638', deep:'#3d8638', outer:'#4a4541', sand:'#55504c', water:'#1b5c78', waterTop:'#2f8aa6',
+    rough:'#3d8638', deep:'#3d8638', outer:'#4a4541', sand:'#41454d', water:'#1b5c78', waterTop:'#2f8aa6',
     tee:'#54aa47', waste:'#433e3a',
     fairW:[16, 21], rough1:[6, 10], deepW:[26, 36], amp:4.2, bump:0.7, elev:[-8, 8],
     trees:0.5, treeKinds:['palm', 'fern', 'fern', 'ohia', 'rock', 'rock'], waterChance:0.35, bunkerMul:1.05,
