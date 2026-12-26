@@ -263,7 +263,7 @@ button{ font: inherit; color: inherit; }
 .brand p{ margin: 4px 0 0; font-family: var(--cond); font-weight: 700; font-size: 13px; letter-spacing: 2.2px; color: var(--dim); text-transform: uppercase; }
 .msec h3{ margin: 0 0 8px; font-family: var(--cond); font-weight: 800; font-size: 12px; letter-spacing: 2px; color: var(--dim); text-transform: uppercase; }
 .courses{ display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
-.course{ border: 2px solid transparent; border-radius: 14px; overflow: hidden; cursor: pointer; text-align: left;
+.course{ display: flex; flex-direction: column; border: 2px solid transparent; border-radius: 14px; overflow: hidden; cursor: pointer; text-align: left;
   background: rgba(255,255,255,.06); padding: 0; transition: transform .15s, border-color .15s; }
 .course:hover{ transform: translateY(-2px); }
 .course.on{ border-color: var(--gold); }
@@ -513,7 +513,8 @@ table.card td .sc{ display: inline-grid; place-items: center; width: 24px; heigh
   .mpanel{ padding: calc(18px + var(--safeT)) 18px calc(18px + var(--safeB)); gap: 14px; }
   #menu{ background: linear-gradient(180deg, rgba(6,14,10,.55), rgba(6,14,10,.9) 45%); }
   .brand h1{ font-size: 44px; }
-  .mechip{ top: auto; bottom: calc(14px + var(--safeB)); right: 14px; }
+  .mechip{ right: 14px; padding: 5px; pointer-events: none; }
+  .mechip div{ display: none; }                /* just the picture: there is no room for the rest beside the title */
   .help-grid{ grid-template-columns: 1fr; }
   .stats{ grid-template-columns: repeat(2, 1fr); }
   .panel{ padding: 14px; }

@@ -41,21 +41,22 @@ function addDetail(mat, detailTex, strength, edge, patch = false){
         float dg = dt.x * k1 + dt.y * k2 * (0.55 + 0.6 * longer) + dt.z * k3 * (0.3 + 0.9 * longer);
         if (gm.b > 0.5){
           // sand up close: grains, the rake's furrows and a few footprints, lit from the sun's side
-          vec2 sp = vWPos.xz; float wob = texture2D(macroMap, sp * 0.031).r - 0.5, px = max(length(dFdx(sp)), length(dFdy(sp)));
-          float grit = texture2D(detailMap, sp * 3.7).g + texture2D(detailMap, sp.yx * 1.9 + 0.3).g - 1.0;
-          diffuseColor.rgb *= 1.0 + grit * 0.36 * (1.0 - smoothstep(0.002, 0.02, px));
+          vec2 sp = vWPos.xz; float px = max(length(dFdx(sp)), length(dFdy(sp)));
+          float grit = texture2D(detailMap, sp * 1.9).g * 1.1 + texture2D(detailMap, sp.yx * 0.93 + 0.3).g * 0.9 - 1.0;
+          diffuseColor.rgb *= 1.0 + grit * 0.62 * (1.0 - smoothstep(0.002, 0.02, px));
           float lie = abs(normalize(cross(dFdx(vWPos), dFdy(vWPos))).y), level = smoothstep(0.8, 0.93, lie);           // nobody rakes, or walks up, a wall of sand
           if (gm.b > 0.85){
-            float pass = floor(dot(sp, vec2(0.6, -0.8)) / 1.1 + wob * 1.4), an = 0.64 + wob * 1.5 + (fract(pass * 0.618) - 0.5) * 0.36;
-            vec2 rd = vec2(cos(an), sin(an)); float ph = dot(sp, vec2(-rd.y, rd.x)) * 6.2832 / 0.085 + wob * 9.0;
+            // the rake goes over in passes, each a little off the last
+            float sway = sin(dot(sp, vec2(0.7, 0.4))) + sin(dot(sp, vec2(-0.5, 0.9)) + 1.3), pass = floor(dot(sp, vec2(0.6, -0.8)) / 1.1 + sway * 0.35), an = 0.64 + (fract(pass * 0.618) - 0.5) * 0.4;
+            vec2 rd = vec2(cos(an), sin(an)); float ph = (dot(sp, vec2(-rd.y, rd.x)) + sway * 0.05) * 6.2832 / 0.085;
             float fine = (1.0 - smoothstep(0.006, 0.022, px)) * level, sl = cos(ph) * (0.75 + 0.5 * texture2D(detailMap, sp * 0.4).g) * fine;
-            vec2 g2 = vec2(-rd.y, rd.x) * sl * 0.34;
+            vec2 g2 = vec2(-rd.y, rd.x) * sl * 0.52;
             float dk = 0.0;
             for (int q = 0; q < 2; q++){
               vec2 cs = (sp + float(q) * vec2(3.1, 7.7)) / 1.45, ci = floor(cs), h2 = fract(sin(vec2(dot(ci, vec2(127.1, 311.7)), dot(ci, vec2(269.5, 183.3)))) * 43758.5453);
               if (h2.x < 0.3 && level > 0.5){
                 float fa = h2.y * 6.2832; vec2 d2 = (fract(cs) - 0.5 - (h2 - 0.5) * vec2(0.3, 0.4)) * 1.45; d2 = mat2(cos(fa), sin(fa), -sin(fa), cos(fa)) * d2;
-                float nar = d2.x > 0.0 ? 0.062 : 0.045; vec2 e = d2 / vec2(0.155, nar); float r2 = dot(e, e), in2 = 1.0 - smoothstep(0.55, 1.0, r2), rim = smoothstep(0.7, 1.0, r2) * (1.0 - smoothstep(1.0, 1.7, r2));
+                float nar = mix(0.044, 0.06, smoothstep(-0.06, 0.05, d2.x)); vec2 e = d2 / vec2(0.155, nar); float r2 = dot(e, e), in2 = 1.0 - smoothstep(0.55, 1.0, r2), rim = smoothstep(0.7, 1.0, r2) * (1.0 - smoothstep(1.0, 1.7, r2));
                 vec2 gd = mat2(cos(fa), -sin(fa), sin(fa), cos(fa)) * (e / vec2(0.155, nar)) * 0.05;
                 g2 = mix(g2, vec2(0.0), in2) + gd * (smoothstep(0.35, 0.8, r2) * (1.0 - smoothstep(0.8, 1.05, r2)) * 1.3 - rim * 0.9); dk += in2 * 0.13;
               }
@@ -349,7 +350,7 @@ function ridge(seed, cx, cz, L, T, sea){
   }
   g.setAttribute('color', new THREE.BufferAttribute(cols, 3));
   const m = new THREE.MeshBasicMaterial({ vertexColors: true, fog: false, toneMapped: false, side: THREE.DoubleSide });
-  scree(m, 0.34 * (1 - L.haze));
+  scree(m, (T.snow ? 0.2 : 0.34) * (1 - L.haze));
   const mesh = new THREE.Mesh(g, m);
   mesh.renderOrder = -8;
   mesh.frustumCulled = false;

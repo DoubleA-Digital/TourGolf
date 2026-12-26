@@ -1078,6 +1078,8 @@ function cameraAddress(){
   const a = S.aimYaw;
   const f = V3(Math.sin(a), 0, -Math.cos(a)), r = V3(Math.cos(a), 0, Math.sin(a));
   const bv = V3(b.x, groundY(b.x, b.z), b.z);
+  // a tall screen has no room beside the ball, so the camera stands nearer the golfer's side
+  const tall = innerWidth < innerHeight, aside = tall ? -0.16 : 0.8;
   let pos, look, fov = 50;
   if (S.read){
     const mid = V3((b.x + h.pin.x) / 2, 0, (b.z + h.pin.z) / 2);
@@ -1095,20 +1097,20 @@ function cameraAddress(){
     fov = 50;
   } else if (S.mode === 'putt'){
     const d = Math.min(28, hdist(b, h.pin));
-    pos = cp(bv).addScaledVector(f, -(3.1 + d * 0.13)).addScaledVector(r, 0.78);
+    pos = cp(bv).addScaledVector(f, -(3.1 + d * 0.13)).addScaledVector(r, aside);
     pos.y = bv.y + 1.2 + d * 0.07;
-    look = cp(bv).addScaledVector(f, Math.max(1.5, d * 0.6)).addScaledVector(r, 0.2);
+    look = cp(bv).addScaledVector(f, Math.max(1.5, d * 0.6)).addScaledVector(r, tall ? -0.12 : 0.2);
     look.y = groundY(look.x, look.z) + 0.05;
     fov = 46;
   } else if (S.mode === 'chip'){
     const d = Math.min(45, Math.max(8, S.chipTarget * 1.3));
-    pos = cp(bv).addScaledVector(f, -4.6).addScaledVector(r, 0.75);
+    pos = cp(bv).addScaledVector(f, -4.6).addScaledVector(r, aside);
     pos.y = bv.y + 1.85;
     look = cp(bv).addScaledVector(f, d * 0.75);
     look.y = groundY(look.x, look.z) + 0.6;
     fov = 50;
   } else {
-    pos = cp(bv).addScaledVector(f, -5.4).addScaledVector(r, 0.85);
+    pos = cp(bv).addScaledVector(f, -5.4).addScaledVector(r, aside + 0.05);
     pos.y = bv.y + 2.25;
     look = cp(bv).addScaledVector(f, 45);
     look.y = bv.y + 1.9;
@@ -1155,7 +1157,7 @@ function cameraFlight(dt){
     const start = V3(sh.from.x, sh.from.y, sh.from.z);
     const d = hdist(sh.from, h.pin);
     const along = cp(b).sub(start).dot(f);
-    const base = cp(start).addScaledVector(f, -(3.1 + Math.min(28, d) * 0.13) + Math.max(0, along - 3) * 0.6).addScaledVector(r, 0.78);
+    const base = cp(start).addScaledVector(f, -(3.1 + Math.min(28, d) * 0.13) + Math.max(0, along - 3) * 0.6).addScaledVector(r, innerWidth < innerHeight ? -0.16 : 0.8);
     base.y = start.y + 1.2 + Math.min(28, d) * 0.07;
     cam.tPos.copy(base);
     cam.tLook.copy(b);

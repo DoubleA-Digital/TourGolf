@@ -287,7 +287,7 @@ export function spruceParts(seed, hi = true){
   add(new THREE.CylinderGeometry(0.003, 0.017, 0.97, 7, 3).translate(0, 0.485, 0), [0.1, 0.065, 0.045]);
   const heart = new THREE.ConeGeometry(W * 0.3, 0.8, 9, 12).translate(0, 0.52, 0), hp = heart.attributes.position;
   for (let i = 0; i < hp.count; i++){ const k = 0.75 + 0.5 * noise3(hp.getX(i) * 40, hp.getY(i) * 40, hp.getZ(i) * 40, seed + 5); hp.setX(i, hp.getX(i) * k); hp.setZ(i, hp.getZ(i) * k); }
-  heart.computeVertexNormals(); add(heart, [0.022, 0.036, 0.028]);
+  heart.computeVertexNormals(); add(heart, [0.03, 0.05, 0.04]);
   const g = build(wp, wn, wc);
   return { wood: g, leaves, width: W };
 }
@@ -296,17 +296,17 @@ export function boughTexture(){
   const W = 512, H = 512, cv = document.createElement('canvas'), c = cv.getContext('2d'), rnd = mulberry32(61); cv.width = W; cv.height = H;
   c.fillStyle = 'rgba(52,74,60,0.004)'; c.fillRect(0, 0, W, H); c.lineCap = 'round';
   for (const y0 of [H * 0.25, H * 0.75]){
-    const needles = (x0, y, x1, y1, len, snow) => {
+    const needles = (x0, y, x1, y1, len, snow, reach = 0.8) => {
       const n = Math.round(Math.hypot(x1 - x0, y1 - y) / 2.1), a = Math.atan2(y1 - y, x1 - x0);
       c.strokeStyle = '#3a2f26'; c.lineWidth = 2; c.beginPath(); c.moveTo(x0, y); c.lineTo(x1, y1); c.stroke();
       for (let i = 0; i < n; i++) for (const s of [-1, 1]){
         const t = i / n, px = x0 + (x1 - x0) * t, py = y + (y1 - y) * t, b = a + s * (0.75 + rnd() * 0.5), L = len * (0.7 + rnd() * 0.5) * (1 - t * 0.35), g = 0.7 + rnd() * 0.6;
-        c.strokeStyle = `rgb(${Math.round(44 * g)},${Math.round(72 * g)},${Math.round(56 * g)})`; c.lineWidth = 1.5 + rnd(); c.beginPath(); c.moveTo(px, py); c.lineTo(px + Math.cos(b) * L, py + Math.sin(b) * L); c.stroke();
+        c.strokeStyle = `rgb(${Math.round(66 * g)},${Math.round(100 * g)},${Math.round(80 * g)})`; c.lineWidth = 1.5 + rnd(); c.beginPath(); c.moveTo(px, py); c.lineTo(px + Math.cos(b) * L, py + Math.sin(b) * L); c.stroke();
       }
       // snow settles on the stem and thins towards the needles' ends
-      if (snow) for (let i = 0; i < n * 1.7; i++){ const t = Math.pow(rnd(), 1.3) * 0.8, r = (3 + rnd() * 7) * (1 - t * 0.45), v = 222 + rnd() * 33; c.fillStyle = `rgba(${v - 8},${v - 3},${v},${0.55 + rnd() * 0.45})`; c.beginPath(); c.ellipse(x0 + (x1 - x0) * t + (rnd() - 0.5) * 7, y + (y1 - y) * t + (rnd() - 0.5) * 9, r * 1.35, r, a, 0, TAU); c.fill(); }
+      if (snow) for (let i = 0; i < n * 1.7; i++){ const t = Math.pow(rnd(), 1.3) * reach, r = (3 + rnd() * 7) * (1 - t * 0.45), v = 222 + rnd() * 33; c.fillStyle = `rgba(${v - 8},${v - 3},${v},${0.55 + rnd() * 0.45})`; c.beginPath(); c.ellipse(x0 + (x1 - x0) * t + (rnd() - 0.5) * 7, y + (y1 - y) * t + (rnd() - 0.5) * 9, r * 1.35, r, a, 0, TAU); c.fill(); }
     };
-    for (let i = 0; i < 9; i++) for (const s of [-1, 1]){ const x = 14 + i / 9 * W * 0.86, L = (H * 0.21) * Math.pow(Math.sin(Math.PI * Math.min(1, 0.2 + i / 11.5)), 0.7) * (0.85 + rnd() * 0.3); needles(x, y0, x + L * 0.72, y0 + s * L, 21, rnd() < 0.62); }
+    for (let i = 0; i < 9; i++) for (const s of [-1, 1]){ const x = 14 + i / 9 * W * 0.86, L = (H * 0.21) * Math.pow(Math.sin(Math.PI * Math.min(1, 0.2 + i / 11.5)), 0.7) * (0.85 + rnd() * 0.3); needles(x, y0, x + L * 0.72, y0 + s * L, 21, rnd() < 0.5, 0.45); }
     needles(0, y0, W * 0.985, y0, 20, true);
   }
   const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; t.userData.shared = true; return t;
