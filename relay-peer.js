@@ -44,7 +44,7 @@
     return client;
   }
 
-  const rid = () => Math.random().toString(36).slice(2, 12);
+  const rid = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), b => (b % 36).toString(36)).join('');
 
   class Emitter {
     constructor(){ this._h = {}; }

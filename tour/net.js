@@ -5,17 +5,23 @@
    own ball; the owner of a ball is the only authority on where it went.
    Same signalling setup (and saved custom server) as Mini Golf.
    ============================================================ */
+import { cleanPlayer, cleanRoster, randId } from './validate.js';
+
 export const MAX_PLAYERS = 4;
 const PREFIX = 'tgolf-';
 // WebRTC can take minutes to notice a closed tab, so everyone sends a
 // heartbeat and anyone silent this long is treated as gone
 const BEAT_MS = 3000, SILENT_MS = 25000;
+// all a guest may send to the table, and how fast; anything else stops at the host
+const GUEST_TYPES = new Set(['shot', 'state']);
+const MAX_PER_SEC = 20;
 
 function customPeerServer(){
   try{
     const q = new URLSearchParams(location.search).get('peer');
     if (q !== null){
-      if (q) localStorage.setItem('mg_peer', q); else localStorage.removeItem('mg_peer');
+      // a link only counts for this visit: saving it would let one bad link redirect every later game
+      if (!q) localStorage.removeItem('mg_peer');
       return q;
     }
     return localStorage.getItem('mg_peer') || '';
@@ -44,12 +50,8 @@ export function peerError(err){
   return { kind: 'net', msg: 'Cannot reach the matchmaking server. This network may be blocking it — try mobile data or a hotspot.' };
 }
 
-const randCode = () => {
-  const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';   // no I/O/0/1
-  let s = ''; for (let i = 0; i < 4; i++) s += A[Math.floor(Math.random() * A.length)];
-  return s;
-};
-const newPid = () => Math.random().toString(36).slice(2, 10);
+const randCode = () => randId(4, 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789');   // no I/O/0/1
+const newPid = () => randId(12);
 
 export const net = {
   online: false, isHost: false, code: null, myPid: newPid(),
@@ -66,7 +68,7 @@ export const net = {
     if (typeof Peer !== 'function') throw { type: 'nopeer' };
     this.reset();
     this.online = true; this.isHost = true;
-    this.roster = [{ ...me, pid: this.myPid }];
+    this.roster = [cleanPlayer({ ...me, pid: this.myPid })];
     for (let attempt = 0; attempt < 4; attempt++){
       const code = randCode();
       try{
@@ -103,16 +105,23 @@ export const net = {
     });
   },
   fromGuest(conn, m){
-    conn.seen = Date.now();
-    if (!m || !m.t || m.t === 'hb') return;
+    const now = Date.now();
+    conn.seen = now;
+    if (!m || typeof m !== 'object' || typeof m.t !== 'string' || m.t === 'hb') return;
+    if (now - (conn.winAt || 0) > 1000){ conn.winAt = now; conn.winN = 0; }
+    if (++conn.winN > MAX_PER_SEC) return;
     if (m.t === 'hello'){
-      conn.pid = m.pid;
-      if (!this.roster.some(r => r.pid === m.pid) && this.roster.length < MAX_PLAYERS)
-        this.roster.push({ pid: m.pid, name: String(m.name || 'Player').slice(0, 16), avatar: m.avatar, avatarImg: m.avatarImg });
+      const p = cleanPlayer(m);
+      // one seat per connection, and never somebody else's
+      if (!p || conn.pid || this.started || this.roster.some(r => r.pid === p.pid)) return;
+      if (this.roster.length >= MAX_PLAYERS){ try{ conn.send({ t: 'refuse', why: 'full' }); }catch(e){} return; }
+      conn.pid = p.pid;
+      this.roster.push(p);
       this.broadcast({ t: 'roster', roster: this.roster });
       if (this.onRoster) this.onRoster();
       return;
     }
+    if (!conn.pid || !GUEST_TYPES.has(m.t)) return;
     m.pid = conn.pid;              // a guest can only speak for itself
     this.relay(conn, m);
     this.emit(m);
@@ -154,10 +163,10 @@ export const net = {
         });
         conn.on('data', m => {
           this.hostSeen = Date.now();
-          if (!m || !m.t || m.t === 'hb') return;
-          if (m.t === 'refuse'){ fail({ type: m.why }); return; }
+          if (!m || typeof m !== 'object' || typeof m.t !== 'string' || m.t === 'hb') return;
+          if (m.t === 'refuse'){ fail({ type: String(m.why) }); return; }
           if (m.t === 'roster'){
-            this.roster = m.roster || [];
+            this.roster = cleanRoster(m.roster, MAX_PLAYERS);
             if (!settled){ settled = true; clearTimeout(timer); resolve(); }
             if (this.onRoster) this.onRoster();
             return;

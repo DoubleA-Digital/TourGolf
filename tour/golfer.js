@@ -64,6 +64,54 @@ function solveIK(a, target, l1, l2, pole, out){
   return out.copy(a).addScaledVector(d, x).addScaledVector(perp, h);
 }
 
+/* Club heads to scale, in yards. Built sole-down: +x runs out to the toe and the
+   face looks down -z at the target; the hosel meets the shaft at the origin. */
+function makeHeads(){
+  const std = (c, r, m) => new THREE.MeshStandardMaterial({ color: c, roughness: r, metalness: m });
+  const steel = std('#c4cad2', 0.32, 0.7), dark = std('#20242b', 0.42, 0.45), gloss = std('#14171c', 0.18, 0.25), line = std('#f4f4f0', 0.5, 0), groove = std('#4b5058', 0.6, 0.3);
+  const blade = (pts, depth, m) => {
+    const sh = new THREE.Shape(); sh.moveTo(...pts[0]);
+    for (let i = 1; i < pts.length; i++) pts[i].length === 2 ? sh.lineTo(...pts[i]) : sh.quadraticCurveTo(...pts[i]);
+    const g = new THREE.ExtrudeGeometry(sh, { depth, bevelEnabled: true, bevelSize: 0.0022, bevelThickness: 0.0022, bevelSegments: 2, curveSegments: 8 });
+    return new THREE.Mesh(g, m);
+  };
+  const iron = (k, loft) => {
+    const g = new THREE.Group(), tilt = new THREE.Group();
+    const face = blade([[-0.018, 0.004], [0.05 * k, 0], [0.071 * k, 0.002, 0.071 * k, 0.026 * k], [0.071 * k, 0.062 * k, 0.05 * k, 0.06 * k], [-0.006, 0.032 * k], [-0.02, 0.026, -0.018, 0.004]], 0.004, steel);
+    const muscle = blade([[-0.012, 0.004], [0.05 * k, 0.001], [0.064 * k, 0.004, 0.063 * k, 0.018 * k], [0.02, 0.019 * k], [-0.012, 0.018 * k]], 0.009, dark);
+    muscle.position.z = 0.004;
+    tilt.add(face, muscle);
+    for (let i = 0; i < 6; i++){ const m = new THREE.Mesh(new THREE.BoxGeometry(0.044 * k, 0.0011, 0.0008), groove); m.position.set(0.024 * k, 0.007 + i * 0.0056 * k, -0.0025); tilt.add(m); }
+    tilt.rotation.x = loft * DEG;               // loft: the top of the face leans away from the target
+    const hosel = new THREE.Mesh(new THREE.CylinderGeometry(0.0095, 0.0115, 0.05, 14), steel); hosel.position.set(-0.014, 0.03, 0.006); hosel.rotation.z = 0.5;
+    g.add(tilt, hosel); return g;
+  };
+  const wood = new THREE.Group();
+  {
+    const g = new THREE.SphereGeometry(1, 36, 24), p = g.attributes.position;
+    for (let i = 0; i < p.count; i++){
+      let x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+      if (y < 0) y = -Math.pow(-y, 0.6) * 0.62;                                  // flat sole
+      z = Math.max(z, -0.62 - 0.05 * (1 - x * x));                                // the face, with a little bulge
+      const back = Math.max(0, z); y *= 1 - back * back * 0.38; x *= 1 - back * back * 0.2;
+      p.setXYZ(i, x * 0.063 + 0.03, y * 0.036 + 0.0235, z * 0.06 + 0.012);
+    }
+    g.computeVertexNormals();
+    const face = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 16), steel); face.scale.set(0.043, 0.024, 0.0035); face.position.set(0.03, 0.025, -0.0268); face.rotation.x = 0.17;
+    const mark = new THREE.Mesh(new THREE.BoxGeometry(0.002, 0.001, 0.016), line); mark.position.set(0.03, 0.0578, -0.004);
+    const hosel = new THREE.Mesh(new THREE.CylinderGeometry(0.0085, 0.011, 0.05, 14), gloss); hosel.position.set(-0.014, 0.05, -0.006); hosel.rotation.z = 0.5;
+    wood.add(new THREE.Mesh(g, gloss), face, mark, hosel);
+  }
+  const putter = new THREE.Group();
+  {
+    const face = new THREE.Mesh(new THREE.BoxGeometry(0.118, 0.026, 0.011), steel), fl = new THREE.Mesh(new THREE.BoxGeometry(0.108, 0.01, 0.034), steel), al = new THREE.Mesh(new THREE.BoxGeometry(0.0024, 0.0012, 0.03), line);
+    face.position.set(0.022, 0.0145, 0); fl.position.set(0.022, 0.0065, 0.021); al.position.set(0.022, 0.0122, 0.022);
+    const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.0075, 0.0085, 0.045, 12), steel); neck.position.set(-0.008, 0.042, 0.002); neck.rotation.z = 0.3;
+    putter.add(face, fl, al, neck);
+  }
+  return { wood, iron: iron(1, 30), wedge: iron(1.08, 52), putter };
+}
+
 export function createGolfer(color, skin){
   const root = new THREE.Group();
   const body = new THREE.Group();
@@ -171,13 +219,7 @@ export function createGolfer(color, skin){
   const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.011, 1, 6), metal);
   const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.014, 0.28, 8), black);
   clubG.add(shaft, grip);
-  const heads = {
-    wood:   new THREE.Mesh(new THREE.SphereGeometry(0.07, 14, 10), black),
-    iron:   new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.06, 0.025), metal),
-    wedge:  new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.065, 0.025), metal),
-    putter: new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.035, 0.04), metal)
-  };
-  heads.wood.scale.set(1.25, 0.6, 1);
+  const heads = makeHeads();
   for (const k in heads){ heads[k].visible = false; clubG.add(heads[k]); }
 
   /* ---- a soft shadow that follows the ground ---- */
@@ -266,6 +308,7 @@ export function createGolfer(color, skin){
     const hm = heads[sp.head];
     hm.visible = true;
     hm.position.set(0, -L, 0);
+    hm.rotation.z = lie - Math.PI / 2;          // the sole sits flat on the turf, whatever the club's lie
     groundKey = '';
     pose(state.s, state.style);
   }

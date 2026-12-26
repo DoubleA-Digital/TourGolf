@@ -4,43 +4,24 @@
    main thread almost nothing, with a synchronous fallback.
    ============================================================ */
 import { paintPixels } from './paint.js';
-import { mulberry32 } from './noise.js';
 
-/* grass per course: which surfaces get tufts, how dense (p), how tall (yards) and what colour */
+/* grass per course: which surfaces grow long, how thick (p) and how tall (yards). Its colour
+   is the painted ground's, so blades and turf always match. */
 export const THEME_GRASS = {
-  pines: { rough: { p: 0.8, h: 0.24, col: 'rough', k: 1.6 }, deep: { p: 1, h: 0.36, col: 'deep', k: 1.75 } },
-  links: { rough: { p: 0.75, h: 0.26, col: 'rough', k: 1.45 }, deep: { p: 1, h: 0.5, col: '#c9b86a', k: 1.15 } },
-  mesa:  { rough: { p: 0.7, h: 0.22, col: 'rough', k: 1.45 }, deep: { p: 0.5, h: 0.32, col: '#b9a060', k: 1.15 },
-           waste: { p: 0.05, h: 0.3, col: '#a99055', k: 1.1 } },
-  maple: { rough: { p: 0.75, h: 0.24, col: 'rough', k: 1.5 }, deep: { p: 0.9, h: 0.38, col: '#a08a3a', k: 1.2 } },
-  cay:   { rough: { p: 0.7, h: 0.24, col: 'rough', k: 1.5 }, waste: { p: 0.08, h: 0.45, col: '#8f9a55', k: 1.15 } },
-  frost: { rough: { p: 0.8, h: 0.22, col: 'rough', k: 1.5 } },
-  sakura: { rough: { p: 0.8, h: 0.24, col: 'rough', k: 1.6 }, deep: { p: 1, h: 0.34, col: 'deep', k: 1.7 } },
-  ember: { rough: { p: 0.8, h: 0.26, col: 'rough', k: 1.6 }, waste: { p: 0.03, h: 0.3, col: '#5f6a3a', k: 1.1 } },
-  tuscan: { rough: { p: 0.75, h: 0.26, col: 'rough', k: 1.4 }, deep: { p: 1, h: 0.46, col: '#c9b064', k: 1.15 } }
+  pines: { rough: { p: 0.8, h: 0.24 }, deep: { p: 1, h: 0.36 } },
+  links: { rough: { p: 0.75, h: 0.26 }, deep: { p: 1, h: 0.5 } },
+  mesa:  { rough: { p: 0.7, h: 0.22 }, deep: { p: 0.5, h: 0.32 },
+           waste: { p: 0.05, h: 0.3 } },
+  maple: { rough: { p: 0.75, h: 0.24 }, deep: { p: 0.9, h: 0.38 } },
+  cay:   { rough: { p: 0.7, h: 0.24 }, waste: { p: 0.08, h: 0.45 } },
+  frost: { rough: { p: 0.8, h: 0.22 } },
+  sakura: { rough: { p: 0.8, h: 0.24 }, deep: { p: 1, h: 0.34 } },
+  ember: { rough: { p: 0.8, h: 0.26 }, waste: { p: 0.03, h: 0.3 } },
+  tuscan: { rough: { p: 0.75, h: 0.26 }, deep: { p: 1, h: 0.46 } }
 };
 
-// where grass tufts grow: [x, z, height, spec index, tint] per tuft
-function grassPoints(h, quality){
-  if (quality !== 'high') return new Float32Array(0);
-  const specs = Object.entries(THEME_GRASS[h.theme] || THEME_GRASS.pines);
-  const rnd = mulberry32(h.seed + 777), b = h.bounds;
-  const area = (b.maxX - b.minX) * (b.maxZ - b.minZ);
-  const tries = Math.min(80000, area * 0.95);
-  const out = [];
-  for (let i = 0; i < tries && out.length < 26000 * 5; i++){
-    const x = b.minX + rnd() * (b.maxX - b.minX), z = b.minZ + rnd() * (b.maxZ - b.minZ);
-    const surf = h.surfaceAt(x, z);
-    const si = specs.findIndex(([k]) => k === surf);
-    if (si < 0 || rnd() > specs[si][1].p) continue;
-    out.push(x, z, specs[si][1].h * (0.65 + rnd() * 0.7), si, 0.85 + rnd() * 0.3);
-  }
-  return new Float32Array(out);
-}
-
-
-export function terrainStep(quality){ return quality === 'high' ? 1.5 : 2.2; }
-export function surfacePPY(quality){ return quality === 'high' ? 2.6 : 1.8; }
+export function terrainStep(quality){ return quality === 'high' ? 1.0 : 2.0; }
+export function surfacePPY(quality){ return quality === 'high' ? 3.5 : 2; }
 
 export function greenRegion(h){
   const gr = h.greenRmax + 9;
@@ -49,7 +30,7 @@ export function greenRegion(h){
 
 export function prepareHole(h, quality){
   const b = h.bounds;
-  const main = paintPixels(h, b, surfacePPY(quality));
+  const main = paintPixels(h, b, surfacePPY(quality), { mask: true, grass: THEME_GRASS[h.theme] || THEME_GRASS.pines });
 
   // inner terrain grid heights (the skirt is added by the renderer)
   const step = terrainStep(quality);
@@ -86,9 +67,9 @@ export function prepareHole(h, quality){
   }
 
   return { quality, main, terr: { nx, nz, step, heights }, gReg, green, gpatch: { gn, gs, heights: gHeights },
-           grid: new Float32Array(pts), grass: grassPoints(h, quality) };
+           grid: new Float32Array(pts) };
 }
 
 export function transferables(p){
-  return [p.main.data.buffer, p.terr.heights.buffer, p.green.data.buffer, p.gpatch.heights.buffer, p.grid.buffer, p.grass.buffer];
+  return [p.main.data.buffer, p.main.mask.buffer, p.terr.heights.buffer, p.green.data.buffer, p.gpatch.heights.buffer, p.grid.buffer];
 }

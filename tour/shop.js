@@ -4,6 +4,7 @@
    UNLOCKED popup. Sets are earned in unlocks.js; this only shows them.
    ============================================================ */
 import { SETS, SET_BY_ID, SLOTS, STAT_KEYS, STAT_NAMES, RARITY, slotStats, bagStats, summarize } from './clubsets.js';
+import { DEV } from './validate.js';
 import { clubs, UNLOCKS, isUnlocked, equipSet, equipSlot, bagSet, progress, progressText, unlockAll } from './unlocks.js';
 import { sfx } from './audio.js';
 
@@ -175,7 +176,7 @@ export function initShop(o){
   $('shopTabs').querySelectorAll('button').forEach(b => b.onclick = () => { tab = b.dataset.tab; sfx.ui(); paint(); });
   // registered before the game's own key handler, so it can keep keys away from the game
   window.addEventListener('keydown', e => {
-    if (e.code === 'KeyU' && e.shiftKey && (e.ctrlKey || e.metaKey)){
+    if (DEV && e.code === 'KeyU' && e.shiftKey && (e.ctrlKey || e.metaKey)){
       e.preventDefault(); e.stopImmediatePropagation();
       const added = unlockAll();
       opts.toast('Dev: all club sets unlocked', added.length ? `${added.length} new` : 'already open');

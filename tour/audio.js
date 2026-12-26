@@ -108,6 +108,10 @@ export const sfx = {
     tone(1250, 0.06, { vol: 0.08, type: 'triangle', when: 0.15 });
     tone(320, 0.18, { vol: 0.2, when: 0.22, f2: 180 });
   },
+  // the flagstick, a trunk or a boulder, and the ball settling in the cup
+  pin(speed = 10){ const v = Math.min(1, speed / 20); tone(2100, 0.16, { vol: 0.05 + 0.12 * v, type: 'triangle', f2: 1900 }); tone(3350, 0.1, { vol: 0.03 + 0.05 * v }); noise(0.03, { type: 'highpass', f: 2600, vol: 0.12 * v + 0.03 }); },
+  knock(kind){ tone(kind === 'stone' ? 900 : 260, 0.07, { vol: 0.2, type: 'triangle' }); noise(0.05, { type: 'bandpass', f: kind === 'stone' ? 3200 : 900, q: 1.5, vol: 0.3 }); },
+  rattle(){ tone(1500 + Math.random() * 300, 0.04, { vol: 0.05, type: 'triangle' }); },
   lip(){ tone(1700, 0.06, { vol: 0.1, type: 'triangle' }); tone(1300, 0.05, { vol: 0.06, type: 'triangle', when: 0.06 }); },
   crowd(intensity = 1, dur = 2.6){
     // a swell of claps and cheers

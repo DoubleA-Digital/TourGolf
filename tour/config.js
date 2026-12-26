@@ -10,40 +10,49 @@ export const MPH = 0.4889;              // 1 mph in yd/s
 export const FT = 1 / 3;                // a foot in yards
 
 // Air. Drag and lift share the 0.5*rho*A/m factor (per yard of travel).
+// S is the spin ratio (surface speed / air speed): CD = CD0 + CD_SPIN*S, plus a little
+// extra as the ball slows, and CL = CL_K * S^CL_POW up to CL_MAX. The numbers are fitted to
+// PGA Tour launch-monitor averages (driver to pitching wedge: carry, apex and landing angle).
 export const AIR_K = 0.01746;
-export const CD = 0.225;
-export const SPIN_DECAY = 20;           // seconds for spin to fall to 1/e
+export const CD0 = 0.2246, CD_SPIN = 0.2637, CD_SLOW = 0.0505, SLOW_V = 40;
+export const CL_K = 0.5626, CL_POW = 0.4869, CL_MAX = 0.3368;
+export const SPIN_DECAY = 21.5;         // seconds for spin to fall to 1/e
+export const WIND_REF = 11;             // yards up (10 m) where the wind on the dial blows; less below, more above
+
+// The hole: a 4.25 in cup, 4 in deep, and a flagstick
+export const CUP_DEPTH = 0.125, POLE_R = 0.0085, POLE_H = 2.33;
 
 // carry   = yards at a pure 100% swing, calm air, flat ground
 // launch  = launch angle in degrees, spin = backspin rpm
 export const CLUBS = [
-  { id:'D',  name:'Driver',     short:'DR', carry:268, launch:9.6, spin:2450, err:1.00 },
-  { id:'3W', name:'3 Wood',     short:'3W', carry:243, launch:10.8, spin:3300, err:0.95 },
-  { id:'5W', name:'5 Wood',     short:'5W', carry:224, launch:12.4, spin:4000, err:0.92 },
-  { id:'4H', name:'4 Hybrid',   short:'4H', carry:208, launch:14.5, spin:4500, err:0.88 },
-  { id:'5i', name:'5 Iron',     short:'5i', carry:194, launch:15.0, spin:5000, err:0.86 },
-  { id:'6i', name:'6 Iron',     short:'6i', carry:182, launch:16.5, spin:5800, err:0.82 },
-  { id:'7i', name:'7 Iron',     short:'7i', carry:170, launch:18.0, spin:6700, err:0.78 },
-  { id:'8i', name:'8 Iron',     short:'8i', carry:157, launch:20.0, spin:7600, err:0.74 },
-  { id:'9i', name:'9 Iron',     short:'9i', carry:144, launch:22.5, spin:8400, err:0.70 },
-  { id:'PW', name:'Pitching Wedge', short:'PW', carry:131, launch:25.0, spin:9000, err:0.66 },
-  { id:'GW', name:'Gap Wedge',  short:'GW', carry:114, launch:28.0, spin:9500, err:0.62 },
-  { id:'SW', name:'Sand Wedge', short:'SW', carry:97,  launch:31.0, spin:9900, err:0.58 },
-  { id:'LW', name:'Lob Wedge',  short:'LW', carry:80,  launch:35.0, spin:10200, err:0.55 },
+  { id:'D',  name:'Driver',     short:'DR', carry:268, launch:10.9, spin:2686, err:1.00 },
+  { id:'3W', name:'3 Wood',     short:'3W', carry:243, launch:10.4, spin:3500, err:0.95 },
+  { id:'5W', name:'5 Wood',     short:'5W', carry:224, launch:11.3, spin:4250, err:0.92 },
+  { id:'4H', name:'4 Hybrid',   short:'4H', carry:208, launch:12.2, spin:4450, err:0.88 },
+  { id:'5i', name:'5 Iron',     short:'5i', carry:194, launch:12.6, spin:5250, err:0.86 },
+  { id:'6i', name:'6 Iron',     short:'6i', carry:182, launch:14.2, spin:6150, err:0.82 },
+  { id:'7i', name:'7 Iron',     short:'7i', carry:170, launch:16.3, spin:7050, err:0.78 },
+  { id:'8i', name:'8 Iron',     short:'8i', carry:157, launch:18.1, spin:7950, err:0.74 },
+  { id:'9i', name:'9 Iron',     short:'9i', carry:144, launch:20.4, spin:8650, err:0.70 },
+  { id:'PW', name:'Pitching Wedge', short:'PW', carry:131, launch:24.2, spin:9300, err:0.66 },
+  { id:'GW', name:'Gap Wedge',  short:'GW', carry:114, launch:27.0, spin:9700, err:0.62 },
+  { id:'SW', name:'Sand Wedge', short:'SW', carry:97,  launch:30.0, spin:10100, err:0.58 },
+  { id:'LW', name:'Lob Wedge',  short:'LW', carry:80,  launch:34.0, spin:10400, err:0.55 },
   { id:'P',  name:'Putter',     short:'PT', carry:0,   launch:0,    spin:0,    err:0 }
 ];
 export const PUTTER = CLUBS.length - 1;
 
 // Short-game shots. maxCarry is how far the ghost ball can travel at the end
-// of the hold; launch/spin define the shape.
+// of the hold; launch/spin define the shape. Spin is what a shot carrying `at` yards
+// gets: a softer swing spins it less, in step with ball speed.
 export const SHOTS = {
-  bump:  { name:'Bump & Run', key:'bump',  launch:18, spin:3300, maxCarry:20, err:0.7,
+  bump:  { name:'Bump & Run', key:'bump',  launch:18, spin:3300, at:20, maxCarry:20, err:0.7,
            desc:'Low, lands early and releases' },
-  pitch: { name:'Pitch',      key:'pitch', launch:30, spin:6800, maxCarry:80, err:0.9,
+  pitch: { name:'Pitch',      key:'pitch', launch:30, spin:6800, at:45, maxCarry:80, err:0.9,
            desc:'Mid height, one hop and checks' },
-  flop:  { name:'Flop',       key:'flop',  launch:48, spin:8200, maxCarry:50, err:1.3,
+  flop:  { name:'Flop',       key:'flop',  launch:48, spin:8200, at:40, maxCarry:50, err:1.3,
            desc:'High and soft, stops quickly' },
-  splash:{ name:'Splash',     key:'splash',launch:38, spin:3800, maxCarry:60, err:1.5,
+  splash:{ name:'Splash',     key:'splash',launch:38, spin:3800, at:25, maxCarry:60, err:1.5,
            desc:'Blast it out of the sand' }
 };
 
@@ -63,25 +72,26 @@ export const LIES = {
 };
 
 // How each surface treats a ball landing on and rolling over it.
-// roll = rolling resistance (fraction of g), e = restitution,
-// fric = tangential speed lost per bounce, grip = how much backspin bites.
+// roll = rolling resistance (fraction of g), e = bounce, as a multiple of what tour turf
+// gives at that impact speed (see turfE in physics.js), mu = grip between ball and ground,
+// dig = how far the ball ploughs in, tipping the bounce back toward where it came from.
 export const SURF = {
-  tee:     { roll:0.20, e:0.30, fric:0.30, grip:0.60 },
-  fairway: { roll:0.20, e:0.30, fric:0.30, grip:0.65 },
-  fringe:  { roll:0.13, e:0.24, fric:0.32, grip:0.85 },
-  green:   { roll:0.058,e:0.20, fric:0.45, grip:1.00 },
-  rough:   { roll:0.45, e:0.15, fric:0.55, grip:0.25 },
-  deep:    { roll:0.80, e:0.08, fric:0.72, grip:0.10 },
-  bunker:  { roll:2.20, e:0.03, fric:0.90, grip:0.00 },
-  waste:   { roll:0.90, e:0.08, fric:0.66, grip:0.10 },
-  ob:      { roll:0.50, e:0.15, fric:0.55, grip:0.20 },
-  water:   { roll:9.00, e:0.00, fric:1.00, grip:0.00 }
+  tee:     { roll:0.20, e:0.95, mu:0.44, dig:0.95 },
+  fairway: { roll:0.20, e:0.95, mu:0.44, dig:0.95 },
+  fringe:  { roll:0.13, e:0.92, mu:0.42, dig:0.95 },
+  green:   { roll:0.058,e:0.90, mu:0.52, dig:1.22 },
+  rough:   { roll:0.45, e:0.55, mu:0.60, dig:1.25 },
+  deep:    { roll:0.80, e:0.32, mu:0.75, dig:1.40 },
+  bunker:  { roll:2.20, e:0.10, mu:0.90, dig:1.60 },
+  waste:   { roll:0.90, e:0.40, mu:0.70, dig:1.20 },
+  ob:      { roll:0.50, e:0.50, mu:0.60, dig:1.20 },
+  water:   { roll:9.00, e:0.00, mu:1.00, dig:1.00 }
 };
 
 export const DIFFICULTY = {
   amateur: { name:'Amateur', meter:0.78, window:0.14, perfect:0.028, chipSpeed:0.80,
              puttPreview:0.45, rollPreview:1.0, puttErr:0.3,  gimme:0.5, wind:0.7,
-             desc:'Slower meter, putt preview, gimmes inside 2 ft' },
+             desc:'Slower meter, putt preview, gimmes inside 18 in' },
   pro:     { name:'Pro',     meter:1.00, window:0.095, perfect:0.018, chipSpeed:1.00,
              puttPreview:0.18, rollPreview:0.25, puttErr:0.8, gimme:0,   wind:1.0,
              desc:'The real thing. Short putt preview' },
@@ -143,7 +153,7 @@ export const THEMES = {
     sky:['#2f9be0', '#d8f1f7'], fog:'#cfeaf0', sun:[-0.3, 0.8, 0.35], sunColor:'#fffbe8', sunI:2.6,
     hemi:['#dff6ff', '#5f8a4a', 1.1],
     fairway:'#5cb84a', fairway2:'#68c454', green:'#6ccc55', green2:'#79d662', fringe:'#5fbd4c',
-    rough:'#4e9a3c', deep:'#4e9a3c', outer:'#e2d6b0', sand:'#f6efd9', water:'#1d8fa3', waterTop:'#34c0cc',
+    rough:'#4e9a3c', deep:'#4e9a3c', outer:'#e2d6b0', sand:'#f6efd9', water:'#1d8fa3', waterTop:'#34c0cc', clear:true,
     tee:'#62bb4f', waste:'#e9dfbf',
     fairW:[17, 23], rough1:[7, 11], deepW:[24, 34], amp:2.2, bump:0.6, elev:[-3, 3],
     trees:0.55, treeKinds:['palm', 'palm', 'palm', 'rock'], waterChance:0.7, bunkerMul:1.25,

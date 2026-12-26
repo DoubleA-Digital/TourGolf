@@ -128,7 +128,7 @@ export function recordRound(r){
   return { stars, gained, unlocked: added };
 }
 
-// dev: everything open (Ctrl/Cmd + Shift + U)
+// dev: everything open (Ctrl/Cmd + Shift + U, on localhost or with ?dev in the address)
 export function unlockAll(){
   const added = SETS.map(s => s.id).filter(id => !isUnlocked(id));
   clubs.unlocked.push(...added);

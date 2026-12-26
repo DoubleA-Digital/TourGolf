@@ -34,10 +34,11 @@ const BONES = {
 
 /* recolour a swatch of the palette: every texel close to `from` becomes `to` */
 function recolor(ctx, w, h, from, to){
+  const hex = to.getHex(THREE.SRGBColorSpace), R = hex >> 16 & 255, G = hex >> 8 & 255, B = hex & 255;    // canvas pixels are sRGB, Color channels are linear
   const img = ctx.getImageData(0, 0, w, h), d = img.data;
   for (let i = 0; i < d.length; i += 4){
     if (Math.abs(d[i] - from[0]) + Math.abs(d[i + 1] - from[1]) + Math.abs(d[i + 2] - from[2]) < 18){
-      d[i] = to.r * 255; d[i + 1] = to.g * 255; d[i + 2] = to.b * 255;
+      d[i] = R; d[i + 1] = G; d[i + 2] = B;
     }
   }
   ctx.putImageData(img, 0, 0);
@@ -149,10 +150,42 @@ export function makeHuman(gltf, { shirt, skin }){
       else U.setX(i, U.getX(i) * 0.5);
     }
     U.needsUpdate = true;
-    const tex = new THREE.CanvasTexture(wide);
-    tex.colorSpace = THREE.SRGBColorSpace; tex.flipY = false;
-    tex.magFilter = THREE.NearestFilter; tex.minFilter = THREE.NearestFilter; tex.generateMipmaps = false;
-    mesh.material = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.82, metalness: 0 });
+    // The palette is a sheet of plain swatches. Sampled as a texture, a triangle whose corners sit on two
+    // swatches is striped with every colour between them, so take each corner's colour instead.
+    const all = wx.getImageData(0, 0, wide.width, wide.height).data, col = new Float32Array(U.count * 3), cc = new THREE.Color();
+    const tone = c => { if (!c) return null; const k = new THREE.Color(c), s = k.getHex(THREE.SRGBColorSpace); k.px = [s >> 16 & 255, s >> 8 & 255, s & 255]; return k; };
+    const shirtC = tone(shirt), skinC = tone(skin), white = new THREE.Color(1, 1, 1);
+    const at = i => (Math.min(wide.height - 1, Math.max(0, U.getY(i) * wide.height | 0)) * wide.width + Math.min(wide.width - 1, Math.max(0, U.getX(i) * wide.width | 0))) * 4;
+    for (let i = 0; i < U.count; i++){
+      const o = at(i), r = all[o], gg = all[o + 1], b = all[o + 2];
+      cc.setRGB(r / 255, gg / 255, b / 255, THREE.SRGBColorSpace);
+      let best = 0, bw = -1;
+      for (let k = 0; k < 4; k++){ const w = SW.getComponent(i, k); if (w > bw){ bw = w; best = SI.getComponent(i, k); } }
+      const n = bones[best].name, pale = r > 225 && gg > 165 && gg < 215 && b > 150 && b < 205;       // the pack's own lighter skin tone
+      if (pale && skinC) cc.copy(skinC).lerp(white, 0.12);
+      else if (/_Spine|_Clavicle|_UpperArm|_Neck|_Forearm/.test(n) && shirtC && U.getX(i) < 0.5){
+        // a plain polo in the player's colour, with a white collar and darker cuffs, instead of the pack's layered street clothes
+        const isShirt = Math.abs(r - shirtC.px[0]) + Math.abs(gg - shirtC.px[1]) + Math.abs(b - shirtC.px[2]) < 24;
+        const isSkin = skinC && Math.abs(r - skinC.px[0]) + Math.abs(gg - skinC.px[1]) + Math.abs(b - skinC.px[2]) < 24;
+        if (!isShirt && !isSkin){
+          cc.copy(shirtC);
+          if (/_Neck|_Clavicle/.test(n) && b > r + 30 && r < 130) cc.lerp(white, 0.82);
+          else if (/_Forearm/.test(n)) cc.multiplyScalar(0.62);
+        }
+      }
+      col[i * 3] = cc.r; col[i * 3 + 1] = cc.g; col[i * 3 + 2] = cc.b;
+    }
+    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    // round off the facets: corners that share a point share a normal, unless the surface really turns there
+    const Ps = g.attributes.position, Ns = g.attributes.normal, at3 = new Map(), nA = new THREE.Vector3(), nB = new THREE.Vector3(), sum = new THREE.Vector3(), out = new Float32Array(Ns.count * 3);
+    for (let i = 0; i < Ps.count; i++){ const k = `${Ps.getX(i).toFixed(4)},${Ps.getY(i).toFixed(4)},${Ps.getZ(i).toFixed(4)}`; if (!at3.has(k)) at3.set(k, []); at3.get(k).push(i); }
+    for (const list of at3.values()) for (const i of list){
+      nA.fromBufferAttribute(Ns, i); sum.set(0, 0, 0);
+      for (const j of list){ nB.fromBufferAttribute(Ns, j); if (nA.dot(nB) > 0.2) sum.add(nB); }
+      sum.normalize(); out[i * 3] = sum.x; out[i * 3 + 1] = sum.y; out[i * 3 + 2] = sum.z;
+    }
+    g.setAttribute('normal', new THREE.BufferAttribute(out, 3));
+    mesh.material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.78, metalness: 0 });
   }
   rig.traverse(o => { if (o.isMesh){ o.castShadow = true; o.frustumCulled = false; } });
 

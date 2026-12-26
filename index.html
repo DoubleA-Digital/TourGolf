@@ -2,6 +2,9 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<!-- Only this site's own scripts may run. The sha256 is the import map further down: edit that and this must be updated too. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-bN3vZ89Yfc9ETI/AFvEN1AgW3XPhtFktods0AFTRYvo='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https://esogrnjilzxcmvgpieib.supabase.co; connect-src 'self' data: blob: https: wss: http://localhost:* ws://localhost:* http://127.0.0.1:* ws://127.0.0.1:*; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>Tour Golf</title>
 <meta name="description" content="Championship golf in your browser: a three-click full swing, touch-and-feel chipping, real green reading. Nine courses, 9 or 18 holes, up to four players.">
@@ -10,13 +13,15 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@500;600;700;800;900&family=Barlow:wght@500;600;700&display=swap" rel="stylesheet">
-<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js" defer></script>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js" defer></script>
+<script src="vendor/peerjs-1.5.4.min.js" defer></script>
+<script src="vendor/supabase-2.45.4.js" defer></script>
 <script src="relay-peer.js" defer></script>
 <script type="importmap">
-{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
-               "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/" } }
+{ "imports": { "three": "./vendor/three/build/three.module.min.js",
+               "three/addons/": "./vendor/three/jsm/" } }
 </script>
+<link rel="modulepreload" href="vendor/three/build/three.module.min.js">
+<link rel="modulepreload" href="tour/main.js">
 <style>
 :root{
   --glass: rgba(9, 17, 13, .62);
@@ -53,7 +58,7 @@ button{ font: inherit; color: inherit; }
   font-weight: 800; font-size: 13px; letter-spacing: .3px; padding: 3px 8px; border-radius: 7px;
   background: rgba(9,17,13,.72); border: 1px solid var(--line); color: #fff; }
 .wl small{ font-weight: 600; opacity: .7; margin-left: 3px; }
-.wl.pin{ background: rgba(255,207,74,.95); color: #1c1606; border-color: transparent; }
+.wl.pin{ display: block; background: rgba(255,207,74,.95); color: #1c1606; border-color: transparent; }
 .wl.tgt{ background: rgba(255,255,255,.92); color: #0e1a13; border-color: transparent; transform: translate(-50%, 55%); }
 .wl.ghost{ background: var(--green); color: #062010; border-color: transparent; transform: translate(-50%, -150%); }
 .wl.pl{ font-size: 11.5px; padding: 2px 7px; }
@@ -487,6 +492,20 @@ table.card td .sc{ display: inline-grid; place-items: center; width: 24px; heigh
   .cmp{ grid-template-columns: 76px 1fr 26px 32px; gap: 7px; }
   .bslot{ grid-template-columns: 1fr; }
   .rwrow{ grid-template-columns: 1fr; gap: 3px; }
+}
+
+/* Big screens: the club dock sits under the shot panel, clear of the golfer, club and ball. */
+@media (min-width: 1000px) and (min-height: 640px){
+  .bottom{ left: 14px; bottom: calc(74px + var(--safeB)); }
+  .shotinfo{ top: 46%; }
+  .shottypes{ flex-direction: column; }
+  .shottypes button{ min-width: 262px; padding: 7px 12px; }
+}
+/* Short windows: a smaller map and meter, so nothing sits on top of anything else. */
+@media (min-width: 761px) and (max-height: 639px){
+  #minimap{ width: 84px; height: 140px; }
+  #meter{ width: 176px; height: 176px; }
+  .strike .sl{ display: none; }
 }
 
 /* ================= small screens ================= */

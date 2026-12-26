@@ -213,3 +213,49 @@ export function trunkGeometry(kind, seed = 1, hi = true){
   return g;
 }
 
+
+/* A crown of leaf cards over a set of lumps: soft, broken edges instead of a
+   smooth blob. Unit radius; `flat` squashes it, `tall` draws it up into a flame. */
+export function leafCrown(seed, { cards = 90, lumps = 6, flat = 1, tall = 0, size = 0.5 } = {}){
+  const rnd = mulberry32(seed), cs = [[0, 0, 0, 0.62]];
+  for (let i = 1; i < lumps; i++){ const a = i / (lumps - 1) * TAU + rnd(), r = 0.42 + rnd() * 0.14; cs.push([Math.cos(a) * r, (rnd() - 0.35) * 0.5, Math.sin(a) * r, 0.34 + rnd() * 0.16]); }
+  const pos = [], nor = [], col = [], uv = [], n = new THREE.Vector3(), u = new THREE.Vector3(), v = new THREE.Vector3(), q = new THREE.Vector3();
+  for (let i = 0; i < cards; i++){
+    let x, y, z, k;
+    if (tall){
+      const t = (i + rnd()) / cards, r = Math.pow(Math.sin(Math.PI * Math.min(1, 0.1 + t * 0.92)), 0.75) * (1 - t * 0.35) * 0.82, a = i * 2.39996;
+      x = Math.cos(a) * r; z = Math.sin(a) * r; y = (t - 0.5) * 2; n.set(x, 0.25, z).normalize(); k = 0.62 + 0.45 * t;
+    } else {
+      const c = cs[i % cs.length], h = 1 - 2 * ((i * 0.618034 + rnd() * 0.3) % 1), a = i * 2.39996 + rnd(), s = Math.sqrt(Math.max(0, 1 - h * h));
+      x = c[0] + Math.cos(a) * s * c[3]; y = c[1] + h * c[3]; z = c[2] + Math.sin(a) * s * c[3]; n.set(x, y * 0.8 + 0.3, z).normalize(); k = 0.5 + 0.36 * (y + 0.7) + 0.2 * Math.min(1, Math.hypot(x, z));
+      y *= flat;
+    }
+    // each card half faces out, half any way it likes
+    q.set(rnd() - 0.5, rnd() - 0.5, rnd() - 0.5).normalize().multiplyScalar(0.8).add(n).normalize();
+    u.set(-q.z, 0, q.x); if (u.lengthSq() < 0.01) u.set(1, 0, 0); u.normalize(); v.crossVectors(q, u);
+    const a = tall ? (rnd() - 0.5) * 0.7 : rnd() * TAU, c = Math.cos(a), s = Math.sin(a), w = size * (0.75 + rnd() * 0.5) * (tall ? 0.8 : 1), hh = tall ? w * 0.34 : w * (0.45 + 0.55 * flat);
+    const P = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([i1, j1]) => { const i2 = i1 * c - j1 * s, j2 = i1 * s + j1 * c;
+      return [x + (u.x * i2 + v.x * j2) * w * 0.5, y + (u.y * i2 + v.y * j2) * hh * 0.5, z + (u.z * i2 + v.z * j2) * w * 0.5, (i1 + 1) / 2, (j1 + 1) / 2]; });
+    k = Math.max(0.4, Math.min(1.15, k)) * (0.88 + rnd() * 0.24);
+    for (const j of [0, 1, 2, 0, 2, 3]){ pos.push(P[j][0], P[j][1], P[j][2]); uv.push(P[j][3], P[j][4]); nor.push(n.x, n.y, n.z); col.push(k, k, k); }
+  }
+  const g = build(pos, nor, col);
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  return g;
+}
+
+/* A spray of leaves (or of needles) on a clear ground, light grey so each tree can tint it. */
+export function leafTexture(needles){
+  const S = 256, cv = document.createElement('canvas'), c = cv.getContext('2d'), rnd = mulberry32(needles ? 77 : 41); cv.width = cv.height = S;
+  c.fillStyle = 'rgba(150,150,150,0.004)'; c.fillRect(0, 0, S, S);
+  const N = needles ? 520 : 150;
+  for (let i = 0; i < N; i++){
+    const a = rnd() * TAU, r = Math.sqrt(rnd()) * S * 0.4, x = S / 2 + Math.cos(a) * r, y = S / 2 + Math.sin(a) * r, v = Math.round(120 + (i / N) * 95 + rnd() * 40);
+    c.save(); c.translate(x, y); c.rotate(a + (rnd() - 0.5) * (needles ? 1.4 : 2.6)); c.fillStyle = `rgb(${v},${v},${Math.round(v * 0.93)})`;
+    c.beginPath();
+    if (needles) c.ellipse(0, 0, 15 + rnd() * 9, 1.7, 0, 0, TAU); else c.ellipse(0, 0, 12 + rnd() * 6, 4.6 + rnd() * 2.4, 0, 0, TAU);
+    c.fill(); c.restore();
+  }
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; t.userData.shared = true;
+  return t;
+}
