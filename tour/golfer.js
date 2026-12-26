@@ -165,7 +165,7 @@ export function createGolfer(color, skin){
     // hands at address, from the club's length and lie
     const hands = state.hands0.set(-Math.cos(lie) * sp.L, Math.sin(lie) * sp.L, 0);
     if (human){
-      const d = human.dims, arm = Math.sqrt(Math.pow((d.upper + d.fore) * sp.bend + 0.03, 2) - Math.pow(d.at.armAR.z * 0.62, 2));
+      const d = human.dims, arm = Math.sqrt(Math.pow((d.upper + d.fore) * sp.bend - 0.04, 2) - Math.pow(d.at.armAR.z * 0.62, 2));
       // the shoulders sit where the arms, hanging nearly straight, can hold the club there; the spine leans to put them there
       const S = state.S.set(hands.x - Math.sin(sp.hang * DEG) * arm, hands.y + Math.cos(sp.hang * DEG) * arm, 0);
       const hipY = d.hipY * 0.925, up = clamp01((S.y - hipY) / d.spine);
@@ -232,11 +232,11 @@ export function createGolfer(color, skin){
     }
 
     /* ---- hips: load into the trail side, then bump to the target and post up on the lead leg ---- */
-    const load = Math.min(1, back), sway = down ? 0.03 * load - 0.075 * ease(hit) : thru > 0 ? -0.075 - 0.075 * fin : 0.03 * load;
+    const load = Math.min(1, back), sway = down ? 0.03 * load - 0.05 * ease(hit) : thru > 0 ? -0.05 - 0.1 * fin : 0.03 * load;
     J.pelvis.copy(state.pelvis0);
     J.pelvis.z += bw * sway;
     J.pelvis.x += full * (0.05 * fin + 0.012 * load);                         // the finish stands tall over the lead foot
-    J.pelvis.y += bw * (0.045 * fin - 0.012 * load - (down ? 0.012 * Math.sin(Math.PI * hit) : 0));
+    J.pelvis.y += bw * (0.045 * fin - 0.012 * load - (down ? 0.012 * Math.sin(Math.PI * hit) + 0.034 * ease(hit) : thru > 0 ? 0.034 * (1 - span(0, 0.45, thru)) : 0));
     const dy = Math.min(0, (off.L + off.R) / 2);                              // on a bank the body sinks so both feet reach
     J.pelvis.y += dy;
     const tilt = state.tilt * (1 - (style === 'full' ? 0.72 : style === 'chip' ? 0.2 : 0) * fin);
@@ -244,7 +244,7 @@ export function createGolfer(color, skin){
     qA.setFromAxisAngle(ZAXIS, -tilt * 0.62); qB.setFromAxisAngle(UP, -hip * DEG);
     J.qPelvis.copy(qB).multiply(qA);
     // the chest turns about the leaning spine; through the ball the trail side stays lower
-    const side = bw * (down ? 9 * ease(hit) : thru > 0 ? 9 + 4 * Math.sin(Math.PI * clamp01(thru)) - 11 * fin : -2 * load) * DEG;
+    const side = bw * (down ? 6 * ease(hit) : thru > 0 ? 6 + 6 * Math.sin(Math.PI * clamp01(thru)) - 8 * fin : -2 * load) * DEG;
     J.qChest.setFromAxisAngle(XAXIS, side).multiply(qA.setFromAxisAngle(ZAXIS, -tilt * 1.06)).multiply(qB.setFromAxisAngle(UP, -turn * DEG));
 
     /* ---- legs: the lead knee kicks in, then braces; the trail heel peels up ---- */
@@ -281,12 +281,11 @@ export function createGolfer(color, skin){
       const lead = thru <= 0, reach = (d.upper + d.fore) * (style === 'putt' ? 1 : 0.992), amt = style === 'putt' ? 0 : lead ? span(0.05, 0.35, back) * (down ? 1 - span(0.55, 1, hit) : 1) : span(0.05, 0.3, thru) * (1 - span(0.4, 0.8, thru));
       J.shrug.L = 0.16 + 0.22 * load * bw; J.shrug.R = 0.16 + 0.22 * fin * bw;
       human.torso(J);
-      const wrist = s => human.gripAt(s, J.club.q, rel).add(hc), a = lead ? 'L' : 'R', b = lead ? 'R' : 'L', most = (d.upper + d.fore) * 0.995;
+      const wrist = s => human.gripAt(s, J.club.q, rel).add(hc), a = lead ? 'L' : 'R', most = (d.upper + d.fore) * 0.995;
       for (let i = 0; i < 3; i++){                                             // the shoulder follows the hand, so close in on it
         if (amt > 0){ const w = wrist(a), S = human.shoulder(J, a, w); w.sub(S); hc.addScaledVector(w, (reach / w.length() - 1) * amt); }
-        // and the other arm can never be asked for more than it has
-        const w = wrist(b), S = human.shoulder(J, b, w), L = w.sub(S).length();
-        if (L > most) hc.addScaledVector(w, most / L - 1);
+        // and neither arm can ever be asked for more than it has
+        for (const s of 'LR'){ const w = wrist(s), S = human.shoulder(J, s, w), L = w.sub(S).length(); if (L > most) hc.addScaledVector(w, most / L - 1); }
       }
     }
     clubG.position.copy(hc); clubG.quaternion.copy(J.club.q);

@@ -72,7 +72,7 @@ function avatarHTML(r){
 }
 function paintChip(){
   $('meChip').innerHTML = `<span class="av">${avatarHTML(profile)}</span><div><b>${esc(profile.name)}</b>
-    <span>${profile.points} pts${profile.online ? '' : ' · offline'}</span></div>`;
+    <span>${+profile.points || 0} pts${profile.online ? '' : ' · offline'}</span></div>`;
 }
 
 /* ============================================================

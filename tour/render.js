@@ -1059,7 +1059,7 @@ export class World {
     const tb = h.teeBox;
     for (const side of [-1, 1]){
       const m = new THREE.Group(); m.add(new THREE.Mesh(geo, mm), new THREE.Mesh(ringG, wm)); m.children.forEach(o => { o.castShadow = o.receiveShadow = true; });
-      const lx = side * 3, lz = -tb.hl * 0.86;            // ahead of the ball and clear of the controls
+      const lx = side * 3.55, lz = -tb.hl * 0.86;            // ahead of the ball and clear of the controls
       const c = Math.cos(-tb.rot), s = Math.sin(-tb.rot);
       const x = tb.x + lx * c - lz * s, z = tb.z + lx * s + lz * c;
       m.position.set(x, this.groundAt(x, z) - 0.004, z);
@@ -1688,7 +1688,7 @@ export class World {
     }
     this.glow.position.set(p.x, y, p.z);
     this.turf.u.uBall.value.set(p.x, y, p.z);
-    this.glow.material.opacity = Math.min(0.9, Math.max(0, (d - 40) / 120)) * (this.glowBoost || 1);
+    this.glow.material.opacity = Math.min(0.9, Math.max(0, (d - 14) / 80)) * (this.glowBoost || 1);
   }
 
   buildTracer(){

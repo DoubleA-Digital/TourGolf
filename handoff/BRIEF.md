@@ -4,6 +4,24 @@
 
 The first pass is finished and is already on this branch (`claude/graphics-physics-pass`, built on `95de252`). Start at "What to do next". This `handoff/` folder is only for you: remove it before the work is merged.
 
+## Second pass: done
+
+Images 9 to 11 in `images/` compare the start and end of this pass. Items 1, 2, 3, 5, 6, 7 and 8 of "What to do next" are finished, as are cloth folds, the swing, far tree shadows and the Sakura menu art. The driver is closer to tour data but not exact.
+
+| Area | Now | Where |
+|---|---|---|
+| Golfer | Real body and face, polo and slacks draped as cloth, cap, glove, golf shoes, two-handed grip fixed to the club | `models/golfer/golfer.glb`, `tour/human.js`; how it was made: `tools/golfer/` |
+| Swing | Weight shift, long lead arm, wrist hinge and lag, trail heel lifts, full finish | `tour/golfer.js` |
+| Spruces | Boughs with needles and snow | `spruceParts`, `boughTexture` in `tour/foliage.js` |
+| Sand | Grain, rake lines, footprints; Ember Isle's sand is black, not brown | `addDetail` in `tour/render.js` |
+| Tree shadows | True shapes at any distance, drawn once per hole, also on low quality | `castTrees` in `tour/render.js` |
+| Aim | One soft line that fades against the sky | `drawAim` in `tour/render.js` |
+| Bunker shots | From steep pot bunkers the game suggested landing on the face and could hit the ball at full speed. Fixed | `lipAngle` in `tour/physics.js`, `chipSpeed` and `planChip` in `tour/main.js` |
+| Cameras | Golfer always in the picture in bunkers and on phones | `cameraAddress` in `tour/main.js` |
+| Flight | Carry within 6 yards and landing angle within 3 degrees of tour averages, driver to pitching wedge | `tour/config.js` |
+
+**Still open:** frame rate on a real graphics card and real phones, the live online service, the maple crowns (owner's choice), ambient occlusion and bloom (left out until the frame rate is known), and the `mg_award_points` cap. The old golfer in `models/people/` (6 MB) is no longer loaded and can be deleted if the owner agrees.
+
 ## What the first pass changed
 
 | Area | Now | Where |
@@ -27,6 +45,8 @@ The first pass is finished and is already on this branch (`claude/graphics-physi
 - Shot playback: the largest speed jump between frames fell from 68% to 0.3%.
 - Two-player match over a local stand-in for the online service: same hole, same ball position, and a hostile third player could not run script, take a second seat or break the round.
 - Injected markup ran a script in the original. It is blocked now.
+
+The table below is from the first pass; see `tour/config.js` for the newer fit.
 
 | Club | Model carry | Real carry |
 |---|---|---|
