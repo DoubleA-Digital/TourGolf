@@ -235,7 +235,7 @@ function cleanupPlayers(){
   for (const p of S.players){
     world.scene.remove(p.golfer.group);
     world.scene.remove(p.marker);
-    p.golfer.group.traverse(o => { if (o.geometry) o.geometry.dispose(); });
+    p.golfer.dispose();
   }
 }
 
