@@ -45,14 +45,15 @@ export const PUTTER = CLUBS.length - 1;
 // Short-game shots. maxCarry is how far the ghost ball can travel at the end
 // of the hold; launch/spin define the shape. Spin is what a shot carrying `at` yards
 // gets: a softer swing spins it less, in step with ball speed.
+export const chipSpin = (sh, carry) => sh.spin * Math.min(1.06, Math.pow(carry / sh.at, 0.4));
 export const SHOTS = {
   bump:  { name:'Bump & Run', key:'bump',  launch:18, spin:3300, at:20, maxCarry:20, err:0.7,
            desc:'Low, lands early and releases' },
-  pitch: { name:'Pitch',      key:'pitch', launch:30, spin:6800, at:45, maxCarry:80, err:0.9,
+  pitch: { name:'Pitch',      key:'pitch', launch:35, spin:6900, at:45, maxCarry:80, err:0.9,
            desc:'Mid height, one hop and checks' },
-  flop:  { name:'Flop',       key:'flop',  launch:48, spin:8200, at:40, maxCarry:50, err:1.3,
+  flop:  { name:'Flop',       key:'flop',  launch:58, spin:6000, at:40, maxCarry:50, err:1.3,
            desc:'High and soft, stops quickly' },
-  splash:{ name:'Splash',     key:'splash',launch:38, spin:3800, at:25, maxCarry:60, err:1.5,
+  splash:{ name:'Splash',     key:'splash',launch:44, spin:5200, at:25, maxCarry:60, err:1.5,
            desc:'Blast it out of the sand' }
 };
 
@@ -74,18 +75,19 @@ export const LIES = {
 // How each surface treats a ball landing on and rolling over it.
 // roll = rolling resistance (fraction of g), e = bounce, as a multiple of what tour turf
 // gives at that impact speed (see turfE in physics.js), mu = grip between ball and ground,
-// dig = how far the ball ploughs in, tipping the bounce back toward where it came from.
+// dig = how far the ball ploughs in, tipping the bounce back toward where it came from,
+// drag = share of its forward pace the grass or sand takes at a firm landing.
 export const SURF = {
-  tee:     { roll:0.20, e:0.95, mu:0.44, dig:0.95 },
-  fairway: { roll:0.20, e:0.95, mu:0.44, dig:0.95 },
-  fringe:  { roll:0.13, e:0.92, mu:0.42, dig:0.95 },
-  green:   { roll:0.058,e:0.90, mu:0.52, dig:1.22 },
-  rough:   { roll:0.45, e:0.55, mu:0.60, dig:1.25 },
-  deep:    { roll:0.80, e:0.32, mu:0.75, dig:1.40 },
-  bunker:  { roll:2.20, e:0.10, mu:0.90, dig:1.60 },
-  waste:   { roll:0.90, e:0.40, mu:0.70, dig:1.20 },
-  ob:      { roll:0.50, e:0.50, mu:0.60, dig:1.20 },
-  water:   { roll:9.00, e:0.00, mu:1.00, dig:1.00 }
+  tee:     { roll:0.20, e:0.82, mu:0.42, dig:0.90, drag:0.00 },
+  fairway: { roll:0.20, e:0.82, mu:0.42, dig:0.90, drag:0.00 },
+  fringe:  { roll:0.13, e:0.74, mu:0.46, dig:1.00, drag:0.08 },
+  green:   { roll:0.058,e:0.68, mu:0.52, dig:1.22, drag:0.20 },
+  rough:   { roll:0.45, e:0.48, mu:0.60, dig:1.25, drag:0.14 },
+  deep:    { roll:0.80, e:0.28, mu:0.75, dig:1.40, drag:0.35 },
+  bunker:  { roll:2.20, e:0.10, mu:0.90, dig:1.60, drag:0.45 },
+  waste:   { roll:0.90, e:0.36, mu:0.70, dig:1.20, drag:0.20 },
+  ob:      { roll:0.50, e:0.45, mu:0.60, dig:1.20, drag:0.20 },
+  water:   { roll:9.00, e:0.00, mu:1.00, dig:1.00, drag:0.00 }
 };
 
 export const DIFFICULTY = {

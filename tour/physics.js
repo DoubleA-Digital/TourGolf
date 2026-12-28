@@ -347,10 +347,14 @@ function setSpin(st, x, y, z){
 
 /* How lively tour turf is at normal impact speed v (m/s): firm for soft
    landings, dead for hard ones (A. R. Penner, "The run of a golf ball"). */
-const turfE = v => v < 20 ? 0.51 - 0.0375 * v + 0.000903 * v * v : 0.12;
+const turfE = v => (v < 20 ? 0.51 - 0.0375 * v + 0.000903 * v * v : 0.12) * settle(v);
+/* Grass swallows the last little hops: below about 1.5 m/s the blades cushion the ball. */
+const settle = v => { const k = Math.max(0, Math.min(1, (v - 0.35) / 1.25)); return k * k * (3 - 2 * k); };
+const FULL_DIG = 12;                        // m/s straight down that makes a full pitch mark
 
 /* Landing: an impact with friction. The ground gives under a hard landing,
-   which tips the bounce back toward where the ball came from (also Penner);
+   which tips the bounce back toward where the ball came from (also Penner; a
+   ball that only skims in barely marks the turf, so it is not kicked upward);
    friction then works on the contact point, up to what the surface can grip,
    taking pace and spin together. */
 function bounce(st, g, S){
@@ -362,7 +366,7 @@ function bounce(st, g, S){
   const speed = Math.hypot(v.x, v.y, v.z);
   // the effective surface, tilted by the pitch mark the ball digs
   const phi = Math.atan2(vt0, -vn0) * 180 / Math.PI;
-  const tilt = Math.min(0.5, 15.4 * (speed * YD_M / 18.6) * (phi / 44.4) * S.dig * Math.PI / 180, phi * 0.6 * Math.PI / 180);
+  const tilt = Math.min(0.5, 15.4 * (speed * YD_M / 18.6) * (phi / 44.4) * S.dig * Math.min(1, 0.2 + 0.8 * -vn0 * YD_M / FULL_DIG) * Math.PI / 180, phi * 0.6 * Math.PI / 180);
   let ex = nx, ey = ny, ez = nz;
   if (vt0 > 1e-3){
     const c = Math.cos(tilt), s = Math.sin(tilt) / vt0;
@@ -381,7 +385,9 @@ function bounce(st, g, S){
     const j = Math.min(u * 2 / 7, S.mu * (1 + e) * -vn) / u;      // enough to stop the slip, or all the grip there is
     jx = -ux * j; jy = -uy * j; jz = -uz * j;
   }
-  v.x = tx + jx - e * vn * ex; v.y = ty + jy - e * vn * ey; v.z = tz + jz - e * vn * ez;
+  // and the grass itself drags on the ball as it ploughs through
+  const keep = 1 - S.drag * Math.min(1, -vn * YD_M / 2.5);
+  v.x = (tx + jx) * keep - e * vn * ex; v.y = (ty + jy) * keep - e * vn * ey; v.z = (tz + jz) * keep - e * vn * ez;
   // the same impulse turns the ball: dw = -(5 / 2R) n x j
   const k = -2.5 / BALL_R;
   wx += k * (ey * jz - ez * jy); wy = (wy + k * (ez * jx - ex * jz)) * 0.6; wz += k * (ex * jy - ey * jx);

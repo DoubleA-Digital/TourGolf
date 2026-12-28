@@ -2,7 +2,7 @@
    TOUR GOLF — game flow, the three shot mechanics, camera, HUD.
    ============================================================ */
 import * as THREE from 'three';
-import { CLUBS, PUTTER, SHOTS, LIES, SURF, DIFFICULTY, THEMES, PARS_18, STROKE_CAP, SCORE_NAMES,
+import { CLUBS, PUTTER, SHOTS, chipSpin, LIES, SURF, DIFFICULTY, THEMES, PARS_18, STROKE_CAP, SCORE_NAMES,
          PLAYER_COLORS, G as GRAV, MPH } from './config.js';
 import { genHole, gradAt, underTree, defaultAim } from './course.js';
 import { launch, rollStart, simulate, speedFor, solveRising, windVec, samplePath, pathDuration } from './physics.js';
@@ -459,8 +459,8 @@ function chipParams(carry){
   // the short game is played with the wedges in the bag
   const p = me(), sh = SHOTS[S.shotType], lie = LIES[p.lie], F = fxOf('SW'), f = F.forgive;
   // ball speed grows with the square root of a short carry, and spin with ball speed
-  let launchDeg = sh.launch, spin = sh.spin * F.spin * Math.min(1.3, Math.sqrt(carry / sh.at));
-  if (p.lie === 'rough'){ launchDeg -= 2; spin *= 1 - 0.45 * f; }
+  let launchDeg = sh.launch, spin = chipSpin(sh, carry) * F.spin;
+  if (p.lie === 'rough'){ launchDeg -= 2; spin *= 1 - (S.shotType === 'flop' ? 0.12 : 0.45) * f; }   // an open face slides under it
   else if (p.lie === 'deep'){ launchDeg -= 4; spin *= Math.max(0.1, 1 - 0.65 * f); }
   else if (p.lie === 'bunker' && S.shotType !== 'splash'){ spin *= 1 - 0.4 * f; }
   else if (p.lie === 'waste'){ spin *= 1 - 0.3 * f; }
@@ -480,10 +480,12 @@ function planChip(){
     S.chipTarget = clamp(dPin * (S.shotType === 'bump' ? 0.4 : S.shotType === 'flop' ? 0.92 : 0.75), 0.8, sh.maxCarry);
     return;
   }
+  // judged on an empty green: a practice ball that drops in or hits the stick would fool the search
+  const bare = Object.create(h, { pin: { value: { x: h.pin.x, y: h.pin.y, z: h.pin.z + 9999 } } });
   let lo = 0.8, hi = Math.min(sh.maxCarry, dPin + 2);
   for (let i = 0; i < 11; i++){
     const mid = (lo + hi) / 2;
-    const r = simulate(h, buildChip(mid), { maxT: 14 });
+    const r = simulate(bare, buildChip(mid), { maxT: 14 });
     const fx = Math.sin(S.aimYaw), fz = -Math.cos(S.aimYaw);
     const along = (r.rest.x - p.ball.x) * fx + (r.rest.z - p.ball.z) * fz;
     if (along < dPin) lo = mid; else hi = mid;
